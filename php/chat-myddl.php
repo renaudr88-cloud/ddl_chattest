@@ -456,6 +456,13 @@ if ($g('isReserve')) myddl_fail(400, 'You are already on the reserve list.');
 if ($g('isBanned')) myddl_fail(400, 'You are banned from entering tournaments' . ($g('bannedUntil') ? ' until ' . date('j M Y', strtotime($g('bannedUntil'))) : '') . '.');
 if ($g('isMembershipPending')) myddl_fail(400, 'Your DDL membership is not active yet. Finish it on ddl-online.com.');
 if ($g('ddlNeedScolia')) myddl_fail(400, 'Add your Scolia name to your profile on ddl-online.com first.');
+// Scolia tournament (tournament-detail.php with ddl-scolia-join.php): a Scolia username and a linked board, no Dartsmind screenshot.
+$scoliaEvent = (bool)$g('isScoliaEvent', false);
+$scoliaProblem = (string)$g('scoliaProblem', '');
+if ($scoliaEvent && $scoliaProblem !== '') {
+    $need = ['name' => 'your Scolia username', 'board' => 'your Scolia board', 'both' => 'your Scolia username and your Scolia board'][$scoliaProblem] ?? 'your Scolia board';
+    myddl_fail(400, 'This is a Scolia tournament: first add ' . $need . ' on ddl-online.com (My Scolia board), then sign up again.');
+}
 if ($g('u50Locked')) myddl_fail(400, 'This tournament is for players with an average under 50.');
 if ($g('r5065Locked')) myddl_fail(400, 'This tournament is for players with an average between 50 and 60.');
 if ($g('splitLocked')) myddl_fail(400, 'Your average belongs in the other bracket of this tournament.');
@@ -471,7 +478,7 @@ $needsAvg = false;
 try {
     if (is_file(__DIR__ . '/settings.php')) require_once __DIR__ . '/settings.php';
     $frozen = function_exists('setting_get') && setting_get($pdo, 'averages_frozen', '0') === '1';
-    if (!$frozen) {
+    if (!$frozen && !$scoliaEvent) {   // Scolia tournaments never ask for a Dartsmind screenshot
         $a = $pdo->prepare('SELECT avg_verified_at FROM players WHERE id = ?');
         $a->execute([$MYDDL['uid']]);
         $v = $a->fetchColumn();
