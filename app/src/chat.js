@@ -59,6 +59,7 @@ const initial = {
   checkinDue: [],          // [{id, name}] my tournaments with check-in open where I have not checked in yet (php/chat-matches.php)
   channels: [],            // chat rooms staff made: [{id, name, desc, emoji, platform, access, members: [{id, name, s}], my}]
   myddl: null,             // My DDL tab: {tournaments: {mine, open}, leagues, avg, at} (php/chat-myddl.php)
+  career: null,            // Career tab (beta testers): {tester: false} or the whole Career hub (php/chat-career.php)
 };
 
 // Players I blocked: their messages, private chats, friendlies and listings are hidden for me.
@@ -387,6 +388,7 @@ class ChatClient {
     // send "Your match is ready" notifications (php/chat-match-alerts.php).
     clearInterval(this.matchTimer);
     this.pollMatches();
+    this.loadCareer();
     this.matchTimer = setInterval(() => this.pollMatches(), 3 * MIN);
     // Don't spin forever: if nothing arrives within 10 s, show the "Can't reach the chat" screen.
     clearTimeout(this.connectTimer);
@@ -416,6 +418,11 @@ class ChatClient {
     if (!keep.length) { clearInterval(this.beat); clearInterval(this.matchTimer); clearTimeout(this.connectTimer); }
   }
 
+  // Career Mode (beta): is this player a tester? Then the Career tab shows (with its badge for new messages and offers).
+  loadCareer() {
+    if (TEST_MODE || !this.uid?.startsWith('ddl-')) return;
+    this.actions['career.get'].call(this).catch(() => {});
+  }
   pollMatches() {
     if (TEST_MODE || !this.uid?.startsWith('ddl-')) return;
     this.site('chat-matches.php').then(r => this.set({ myMatches: r.list || [], checkinDue: r.checkin || [] })).catch(() => {});
@@ -852,6 +859,20 @@ class ChatClient {
       const due = data.tournaments.mine.filter(t => t.checkInOpen && !t.checkedIn).map(t => ({ id: t.id, name: t.name }));
       this.set({ myddl: data, checkinDue: due });
       return data;
+    },
+    // Career tab (beta testers): the Career hub of ddl-online.com (php/chat-career.php runs the website's own Career code).
+    async 'career.get'() {
+      const r = await this.site('chat-career.php');
+      const data = { ...r, got: Date.now() };
+      this.set({ career: data });
+      return data;
+    },
+    // sign, negotiate, reply, club, clubleave, agent, agentleave, read: then the hub is loaded again
+    async 'career.do'(body) {
+      const r = await this.site('chat-career.php', { method: 'POST', body });
+      if (body.action === 'read') this.set(st => ({ career: st.career && { ...st.career, unread: 0, inbox: (st.career.inbox || []).map(m => ({ ...m, new: false })) } }));
+      else await this.actions['career.get'].call(this).catch(() => {});
+      return r;
     },
     async 'myddl.join'({ id }) {
       const r = await this.site('chat-myddl.php', { method: 'POST', body: { action: 'join', id } });

@@ -17,6 +17,7 @@ import AdminScreen from './AdminScreen';
 import MemberSheet from './MemberSheet';
 import Welcome, { welcomeSeen } from './Welcome';
 import MyDDLScreen from './MyDDLScreen';
+import CareerScreen from './CareerScreen';
 import ChannelsScreen, { ChannelBar, channelsHere } from './Channels';
 import ChatList from './ChatList';
 import { soundOn, setSound } from '../sound';
@@ -127,6 +128,8 @@ export default function HomeScreen() {
   // A phone turned sideways (landscape): little height, so the install and notification bars stay away.
   const { width: winW, height: winH } = useWindowDimensions();
   const flat = winW > winH && winH < 600;
+  // Career Mode beta testers get a Career tab (after My DDL).
+  const tabs = st.career?.tester ? [...TABS.slice(0, 4), ['career', '💼', 'Career'], ...TABS.slice(4)] : TABS;
   let body;
   // An open chat fills the screen (like WhatsApp): no platform switch, install bar or bottom tabs; ‹ goes back.
   let fullChat = !!dm;
@@ -181,6 +184,7 @@ export default function HomeScreen() {
   else if (tab === 'messages') body = <MessagesScreen onOpen={openDM} />;
   else if (tab === 'friendlies') body = <FriendliesScreen onOpenDM={openDM} onUser={onUser} />;
   else if (tab === 'myddl') body = <MyDDLScreen onOpenDM={(room, other) => openDM(room, other, 'myddl')} />;
+  else if (tab === 'career') body = <CareerScreen />;
   else body = <HelpScreen onOpenDM={openDM} />;
 
   return (
@@ -210,8 +214,8 @@ export default function HomeScreen() {
       <View style={{ flex: 1 }}>{body}</View>
       {!fullChat && !admin && (
         <View style={styles.tabs}>
-          {TABS.map(([k, ic, label]) => {
-            const badge = k === 'myddl' ? (st.checkinDue || []).length : k === 'messages' ? unreadDMs + (st.noticesUnread || 0) : k === 'help' && isAdmin ? openHelp
+          {tabs.map(([k, ic, label]) => {
+            const badge = k === 'career' ? (st.career?.unread || 0) + (st.career?.offers?.length || 0) + (st.career?.club?.offers?.length || 0) : k === 'myddl' ? (st.checkinDue || []).length : k === 'messages' ? unreadDMs + (st.noticesUnread || 0) : k === 'help' && isAdmin ? openHelp
               : k === 'chat' ? (isAdmin ? (st.raffle?.requests || []).filter(x => x.status === 'pending').length : 0)
                 + ['general', 'tournament', 'premier', 'raffle'].reduce((n, r) => n + mentionCount(st, `${r}:${st.platform}`), 0) + newMatches(st, st.platform)
                 + channelsHere(st).reduce((n, c) => n + (c.my === 'member' ? mentionCount(st, 'ch:' + c.id) : 0) + (c.my === 'invited' ? 1 : 0)
