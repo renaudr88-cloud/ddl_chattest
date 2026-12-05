@@ -2,10 +2,11 @@
 // Everything comes from php/chat-career.php, which runs the website's own Career code (same rules, same data).
 // Parts: Overview, Inbox, Contract (offers, sign, negotiate, mood, mission), Club, Agent, XP and The Oche Times.
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Modal, Pressable, TouchableOpacity, ActivityIndicator, Image, PanResponder, Linking } from 'react-native';
+import { View, Text, ScrollView, Modal, Pressable, TouchableOpacity, ActivityIndicator, Image, PanResponder, Linking, TextInput } from 'react-native';
 import { chat, useChat } from '../chat';
 import { Header, Btn, Empty, RoomPicker, toast, showError, s as ui } from '../components';
 import { C, themed } from '../theme';
+import { hasBad } from '../filter';
 
 const site = path => Linking.openURL('https://ddl-online.com/' + path);
 
@@ -531,6 +532,7 @@ function Story({ d, act, busy }) {
       <Text style={{ color: C.white, fontSize: 15, lineHeight: 23 }}>{mine.story}</Text>
       <View style={styles.stats}><Stat big={mine.short} small="your edge" /><Stat big={S.chosen} small="chapter one" /></View>
     </View>}
+    {mine && <Bio S={S} act={act} busy={busy} />}
     <Card title={mine ? 'Change your story' : 'Where does your story begin?'} right={mine ? (S.next ? 'next change from ' + S.next : 'you can change it now') : 'choose one'}>
       <Text style={styles.small}>Every career has a story. Pick the one that fits you: it is told on your Career page and gives you one small edge. You can change it once every {S.days} days{mine ? '; the new edge counts from that day' : ''}.</Text>
       {S.list.map(x => (
@@ -548,6 +550,34 @@ function Story({ d, act, busy }) {
         </View>))}
     </Card>
   </>;
+}
+
+// The bio: a few questions with fixed answers and the home town; the website writes the text.
+function Bio({ S, act, busy }) {
+  const [open, setOpen] = useState(!S.bioText);
+  const [a, setA] = useState({ ...S.bio });
+  const [town, setTown] = useState(S.bio?.town || '');
+  const save = () => {
+    const t = town.trim();
+    if (t && hasBad(t)) { toast('Your home town contains a word that is not allowed.', true); return; }
+    act('bio', { action: 'bio', answers: { ...a, town: t } }, () => setOpen(false));
+  };
+  return <Card title="📝 Your bio" right={S.bioText ? 'make it yours' : '5 quick questions'}>
+    {S.bioText ? <Text style={[styles.p, { fontSize: 15, lineHeight: 23 }]}>{S.bioText}</Text>
+      : <Text style={styles.small}>Answer a few questions and your bio is written for you. It is just for the story – no XP.</Text>}
+    {!open ? <Btn title="Change your answers" onPress={() => setOpen(true)} /> : <>
+      <Text style={ui.label}>Your home town (optional)</Text>
+      <TextInput value={town} onChangeText={setTown} maxLength={30} placeholder="e.g. Sint-Truiden" placeholderTextColor={C.muted} style={ui.input} />
+      {S.questions.map(q => <View key={q.key} style={{ gap: 6 }}>
+        <Text style={[styles.p, { fontWeight: '800' }]}>{q.q}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.opts.map(([k, l]) =>
+          <TouchableOpacity key={k} onPress={() => setA(x => ({ ...x, [q.key]: x[q.key] === k ? '' : k }))}
+            style={[styles.opt, a[q.key] === k && styles.optOn]} accessibilityRole="button" accessibilityState={{ selected: a[q.key] === k }}>
+            <Text style={[styles.optTxt, a[q.key] === k && { color: C.white }]}>{l}</Text></TouchableOpacity>)}</View>
+      </View>)}
+      <Btn kind="pri" title="Save my bio" loading={busy === 'bio'} onPress={save} />
+    </>}
+  </Card>;
 }
 
 /* ------------------------------------------------------------------ XP + news */
@@ -705,6 +735,9 @@ const styles = themed(C => ({
   dbSide: { alignItems: 'center', gap: 4, width: '34%' },
   dbName: { color: C.fg, fontWeight: '800', fontSize: 12, textAlign: 'center', textTransform: 'uppercase' },
   dbScore: { color: C.fg, fontSize: 30, fontWeight: '900' },
+  opt: { borderWidth: 1.5, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: C.bg },
+  optOn: { backgroundColor: C.orange, borderColor: C.orange },
+  optTxt: { color: C.fg, fontSize: 13, fontWeight: '700' },
   stIcon: { width: 68, height: 68, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
   stIconSm: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   agk: { borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 14, padding: 12, gap: 6 },

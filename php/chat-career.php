@@ -11,6 +11,7 @@
 // POST {"action":"agent","agent":"kev"}                -> {ok, message}
 // POST {"action":"agentleave"}                         -> {ok, message}
 // POST {"action":"story","story":"pub"}                -> {ok, message}   (the player's background)
+// POST {"action":"bio","town":"..","first":"pub",...}  -> {ok, message}   (the bio questions)
 // POST {"action":"read"}                               -> {ok}            (inbox opened: mark all as read)
 //
 // Everything runs through the website's own Career code (ddl-career-lib.php), exactly like career.php:
@@ -58,6 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'story') {
         $err = ddl_story_choose($pdo, $uid, (string)($in['story'] ?? ''));
         $msg = 'Your story is written – read it in your inbox.';
+    } elseif ($act === 'bio') {
+        $err = ddl_story_save_bio($pdo, $uid, is_array($in['answers'] ?? null) ? $in['answers'] : []);
+        $msg = 'Your bio is saved.';
     } elseif ($act === 'read') {
         $pdo->prepare('UPDATE ddl_career_inbox SET read_at = ? WHERE player_id = ? AND read_at IS NULL')->execute([ddl_career_now()->format('Y-m-d H:i:s'), $uid]);
     } else {
@@ -228,7 +232,9 @@ function career_view(PDO $pdo, array $C): array {
     $SS = $C['story'] ?? ['story' => '', 'chosen' => '', 'next' => '']; $sl = [];
     foreach (ddl_story_list() as $k => $s) $sl[] = ['key' => $k, 'name' => $s[0], 'icon' => $s[1], 'tagline' => $s[2], 'story' => str_replace('{name}', $p['display'], $s[3]),
         'perk' => $s[4], 'short' => $s[5], 'color' => $s[6]];
-    $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl];
+    $qs = []; foreach (ddl_story_questions() as $k => $q) { $o = []; foreach ($q[1] as $ok => $a) $o[] = [$ok, $a[0]]; $qs[] = ['key' => $k, 'q' => $q[0], 'opts' => $o]; }
+    $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl,
+        'bio' => (object)($SS['bio'] ?? []), 'bioText' => ddl_story_bio_text($SS['bio'] ?? [], $p['display']), 'questions' => $qs];
 
     // rival
     $V['rival'] = null;
