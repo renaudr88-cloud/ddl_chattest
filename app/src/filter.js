@@ -7,8 +7,10 @@ const BAD = ['fuck','fck','fuk','shit','cunt','bitch','asshole','arsehole','bast
   'kut','klootzak','hoer','lul','godverdomme','gvd','tering','kanker','kankerlijer','mongool','teringlijer','eikel',
   'sukkel','flikker','tyfus','pleuris','debiel','kech'];
 // Strong words are also caught inside other words and when split up ("f.u.c.k").
-const STRONG = ['fuck','cunt','motherfucker','nigger','faggot','klootzak','kanker','tering','godverdomme'];
-const ALLOW = /(scunthorpe)/;
+// 'tering' is a whole word only: it sits inside normal English words (entering, catering, watering, steering ...).
+const STRONG = ['fuck','cunt','motherfucker','nigger','faggot','klootzak','kanker','godverdomme'];
+// Normal words that contain a strong word (Scunthorpe, sniggering)
+const ALLOW = /(scunthorpe|snigger)/;
 const SUFFIX = ['', 's', 'en', 'ing', 'ed', 'er', 'ers'];
 
 function norm(s) {
@@ -23,13 +25,14 @@ function hasBad(text) {
   const n = norm(text);
   const tokens = n.split(/[^a-zà-ÿ]+/).filter(Boolean);
   for (const w of tokens) {
+    if (ALLOW.test(w)) continue;
     for (const b of BAD) {
       if (SUFFIX.some(s => w === b + s)) return true;
       if (STRONG.includes(b) && w.includes(b)) return true;
     }
   }
-  const squashed = n.replace(/[^a-z]/g, '');
-  return !ALLOW.test(squashed) && STRONG.some(b => squashed.includes(b));
+  const squashed = n.replace(/[^a-z]/g, '').replace(/scunthorpe|snigger/g, '');
+  return STRONG.some(b => squashed.includes(b));
 }
 
 // Help desk accepts questions only.

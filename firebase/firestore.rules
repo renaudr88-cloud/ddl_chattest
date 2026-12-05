@@ -60,8 +60,11 @@ service cloud.firestore {
     // these rules stop anyone who skips the app. Keep in line with app/src/filter.js.
     function clean(t) {
       let s = t.lower();
-      return !s.matches('(?s).*(fuck|cunt|motherfucker|nigger|faggot|klootzak|kanker|tering|godverdomme).*')
-        && !s.matches('(?s)(.*[^a-z])?(fck|fuk|shit|bitch|asshole|arsehole|bastard|dickhead|wanker|twat|prick|slut|whore|retard|nigga|fag|kut|hoer|lul|gvd|mongool|eikel|sukkel|flikker|tyfus|pleuris|debiel|kech)(s|en|ing|ed|er|ers)?([^a-z].*)?');
+      // strong words also inside other words ('cunt' and 'nigger' not after an s: Scunthorpe, sniggering);
+      // 'tering' only as a whole word (it sits inside entering, catering, watering ...)
+      return !s.matches('(?s).*(fuck|motherfucker|faggot|klootzak|kanker|godverdomme).*')
+        && !s.matches('(?s)(.*[^s])?(cunt|nigger).*')
+        && !s.matches('(?s)(.*[^a-z])?(fck|fuk|shit|bitch|asshole|arsehole|bastard|dickhead|wanker|twat|prick|slut|whore|retard|nigga|fag|kut|hoer|lul|gvd|tering|teringlijer|mongool|eikel|sukkel|flikker|tyfus|pleuris|debiel|kech)(s|en|ing|ed|er|ers)?([^a-z].*)?');
     }
     function text(t, max) { return t is string && t.size() <= max && clean(t); }
     function pollOk(p) {
