@@ -170,17 +170,17 @@ function career_view(PDO $pdo, array $C): array {
 
     // inbox
     $icons = ['welcome' => '👋', 'offer' => '📨', 'signed' => '✍️', 'levelup' => '⬆️', 'review' => '⚠️', 'leveldown' => '📉', 'comeback' => '🔥', 'safe' => '✅', 'goal' => '🎯',
-              'extended' => '🏆', 'ended' => '📭', 'fired' => '✂️', 'rival' => '⚔️', 'week' => '💪', 'raym' => '👑', 'fans' => '👥', 'scup' => '🏁'];
+              'extended' => '🏆', 'ended' => '📭', 'fired' => '✂️', 'rival' => '⚔️', 'week' => '💪', 'raym' => '👑', 'fans' => '👥', 'scup' => '🏁', 'staff' => '📣'];
     $V['inbox'] = [];
     foreach ($C['inbox'] as $m) {
         $s = $m['sponsor'] !== '' ? career_sp($m['sponsor']) : null;
-        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0;
+        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff';
         $body = (string)$m['body']; $sig = '';
-        if (($isSp || $isAg || $isCl) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
+        if (($isSp || $isAg || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
         $V['inbox'][] = ['id' => (int)$m['id'], 'title' => (string)$m['title'], 'body' => $body, 'sig' => $sig, 'ago' => career_ago($m['created_at']), 'new' => !$m['read_at'],
             'icon' => $icons[$m['kind']] ?? (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : '💼'))),
             'logo' => $s['logo'] ?? '', 'dark' => (bool)($s['dark'] ?? false), 'color' => $isSp ? $s['color'] : '',
-            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ''), 'answer' => career_answer($C, (int)$m['id'])];
+            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isSt ? 'From DDL' : '')), 'answer' => career_answer($C, (int)$m['id'])];
     }
 
     // club
