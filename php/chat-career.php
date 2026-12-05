@@ -234,7 +234,8 @@ function career_view(PDO $pdo, array $C): array {
         'perk' => $s[4], 'short' => $s[5], 'color' => $s[6]];
     $qs = []; foreach (ddl_story_questions() as $k => $q) { $o = []; foreach ($q[1] as $ok => $a) $o[] = [$ok, $a[0]]; $qs[] = ['key' => $k, 'q' => $q[0], 'opts' => $o]; }
     $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl,
-        'bio' => (object)($SS['bio'] ?? []), 'bioText' => ddl_story_bio_text($SS['bio'] ?? [], $p['display']), 'questions' => $qs];
+        'bio' => (object)($SS['bio'] ?? []), 'bioText' => ddl_story_bio_text($SS['bio'] ?? [], $p['display']), 'questions' => $qs,
+        'chapters' => ddl_story_chapters($pdo, (int)$p['id'], $C)];
 
     // rival
     $V['rival'] = null;

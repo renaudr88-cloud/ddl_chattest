@@ -235,6 +235,10 @@ function Overview({ d, go }) {
       {d.inbox.slice(0, 3).map(m => <Text key={m.id} style={[styles.p, m.new && { fontWeight: '800' }]} numberOfLines={1}>{m.title}</Text>)}
       {!d.inbox.length && <Text style={styles.muted}>No messages yet.</Text>}
     </Tile>
+    {d.story && <Tile title="📖 Your story" onPress={() => go('story')}>
+      {(st => <Text style={styles.h3}>{st ? st.icon + ' ' + st.name : 'Choose where your story begins'}</Text>)(d.story.list.find(x => x.key === d.story.mine))}
+      {(d.story.chapters || []).slice(0, 2).map((c, i) => <Text key={i} style={styles.p} numberOfLines={1}>{c.icon} {c.title} · {c.day}</Text>)}
+    </Tile>}
     {k && <Tile title="🛡️ Club" onPress={() => go('club')}>
       {k.mine ? <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ClubLogo club={k.mine} size={40} /><Text style={styles.h3}>{k.mine.name}</Text></View>
@@ -533,6 +537,7 @@ function Story({ d, act, busy }) {
       <View style={styles.stats}><Stat big={mine.short} small="your edge" /><Stat big={S.chosen} small="chapter one" /></View>
     </View>}
     {mine && <Bio S={S} act={act} busy={busy} />}
+    {mine && <Chapters S={S} />}
     <Card title={mine ? 'Change your story' : 'Where does your story begin?'} right={mine ? (S.next ? 'next change from ' + S.next : 'you can change it now') : 'choose one'}>
       <Text style={styles.small}>Every career has a story. Pick the one that fits you: it is told on your Career page and gives you one small edge. You can change it once every {S.days} days{mine ? '; the new edge counts from that day' : ''}.</Text>
       {S.list.map(x => (
@@ -549,7 +554,27 @@ function Story({ d, act, busy }) {
             onPress={() => sure === x.key ? act('st' + x.key, { action: 'story', story: x.key }) : setSure(x.key)} />}
         </View>))}
     </Card>
+    {!mine && <Chapters S={S} />}
   </>;
+}
+// The story so far: chapters written by the results (newest first).
+function Chapters({ S }) {
+  const ch = S.chapters || [];
+  return <Card title="📖 The story so far" right={`${ch.length} chapter${ch.length === 1 ? '' : 's'}`}>
+    <Text style={styles.small}>Written by your results: every first, every trophy, every level, sponsor and club adds a chapter.</Text>
+    {!ch.length && <Text style={styles.muted}>Play your first cup and the first chapter is written.</Text>}
+    {ch.map((c, i) => <View key={i} style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={{ alignItems: 'center' }}>
+        <View style={[styles.chi, i === 0 && { borderColor: C.orange }]}><Text style={{ fontSize: 18 }}>{c.icon}</Text></View>
+        {i < ch.length - 1 && <View style={{ width: 2, flex: 1, backgroundColor: C.line, marginTop: 2 }} />}
+      </View>
+      <View style={{ flex: 1, paddingBottom: 12 }}>
+        <Text style={styles.chDay}>{c.day.toUpperCase()}</Text>
+        <Text style={styles.h3}>{c.title}</Text>
+        <Text style={styles.p}>{c.text}</Text>
+      </View>
+    </View>)}
+  </Card>;
 }
 
 // The bio: a few questions with fixed answers and the home town; the website writes the text.
@@ -735,6 +760,8 @@ const styles = themed(C => ({
   dbSide: { alignItems: 'center', gap: 4, width: '34%' },
   dbName: { color: C.fg, fontWeight: '800', fontSize: 12, textAlign: 'center', textTransform: 'uppercase' },
   dbScore: { color: C.fg, fontSize: 30, fontWeight: '900' },
+  chi: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  chDay: { color: C.orange, fontSize: 11, fontWeight: '800', letterSpacing: 1.8 },
   opt: { borderWidth: 1.5, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: C.bg },
   optOn: { backgroundColor: C.orange, borderColor: C.orange },
   optTxt: { color: C.fg, fontSize: 13, fontWeight: '700' },
