@@ -217,6 +217,7 @@ function Overview({ d, go }) {
   const c = d.contract, k = d.club, a = d.agent, mine = a.list.find(x => x.key === a.mine);
   const goalsDone = c ? c.goals.filter(g => g.done).length : 0;
   return <>
+    {d.moment && <Cta icon="📖" text={`${d.moment.title} – a story moment is waiting for your choice`} onPress={() => go('inbox')} />}
     {d.story && !d.story.mine && <Cta icon="📖" text="Every career has a story – choose where yours begins" onPress={() => go('story')} />}
     {d.bid && <Cta icon="💰" text={`${d.bid.sponsor?.name || 'A sponsor'} wants to buy you out of your contract – stay or move?`} onPress={() => go('contract')} />}
     {d.night?.mine && <Cta icon="🌙" text={`Sponsor Night: double XP in ${d.night.name} on ${d.night.date}`} onPress={() => go('contract')} />}

@@ -196,13 +196,13 @@ function career_view(PDO $pdo, array $C): array {
     $V['inbox'] = [];
     foreach ($C['inbox'] as $m) {
         $s = $m['sponsor'] !== '' ? career_sp($m['sponsor']) : null;
-        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff';
+        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff'; $isMo = strncmp($m['kind'], 'mo:', 3) === 0;
         $body = (string)$m['body']; $sig = '';
         if (($isSp || $isAg || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
         $V['inbox'][] = ['id' => (int)$m['id'], 'title' => (string)$m['title'], 'body' => $body, 'sig' => $sig, 'ago' => career_ago($m['created_at']), 'new' => !$m['read_at'],
-            'icon' => $icons[$m['kind']] ?? (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : '💼'))),
+            'icon' => $icons[$m['kind']] ?? ($isMo ? '📖' : (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : '💼')))),
             'logo' => $s['logo'] ?? '', 'dark' => (bool)($s['dark'] ?? false), 'color' => $isSp ? $s['color'] : '',
-            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isSt ? 'From DDL' : '')), 'answer' => career_answer($C, (int)$m['id'])];
+            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isSt ? 'From DDL' : ($isMo ? 'Story moment' : ''))), 'answer' => career_answer($C, (int)$m['id'])];
     }
 
     // club
@@ -247,6 +247,7 @@ function career_view(PDO $pdo, array $C): array {
     foreach (ddl_story_list() as $k => $s) $sl[] = ['key' => $k, 'name' => $s[0], 'icon' => $s[1], 'tagline' => $s[2], 'story' => str_replace('{name}', $p['display'], $s[3]),
         'perk' => $s[4], 'short' => $s[5], 'color' => $s[6]];
     $qs = []; foreach (ddl_story_questions() as $k => $q) { $o = []; foreach ($q[1] as $ok => $a) $o[] = [$ok, $a[0]]; $qs[] = ['key' => $k, 'q' => $q[0], 'opts' => $o]; }
+    $V['moment'] = !empty($SS['moment']) ? ['title' => $SS['moment']['title']] : null;
     $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl,
         'bio' => (object)($SS['bio'] ?? []), 'bioText' => ddl_story_bio_text($SS['bio'] ?? [], $p['display']), 'questions' => $qs,
         'chapters' => ddl_story_chapters($pdo, (int)$p['id'], $C)];
