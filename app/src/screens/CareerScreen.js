@@ -39,6 +39,7 @@ export default function CareerScreen() {
 
   const parts = d ? [
     ['overview', 'Overview'],
+    ['story', 'Story', d.story?.mine ? 0 : 1],
     ['inbox', 'Inbox', part === 'inbox' ? 0 : d.unread],
     ['contract', 'Contract', d.offers.length],
     ['club', 'Club', d.club?.offers.length || 0],
@@ -61,6 +62,7 @@ export default function CareerScreen() {
         {d && <>
           <Hero d={d} big={part === 'overview'} onSponsor={() => go('contract')} />
           {part === 'overview' && <Overview d={d} go={go} />}
+          {part === 'story' && <Story d={d} act={act} busy={busy} />}
           {part === 'inbox' && <Inbox d={d} act={act} busy={busy} />}
           {part === 'contract' && <Contract d={d} act={act} busy={busy} onSign={setSign} onNeg={setNeg} />}
           {part === 'club' && <Club d={d} act={act} busy={busy} />}
@@ -179,6 +181,7 @@ function Hero({ d, big, onSponsor }) {
             <Text style={[styles.lvl, { backgroundColor: m.c1, color: m.c2 === '#141414' ? '#141414' : '#0a1f44' }]}>{m.levelName}</Text>
             {!!m.peak && <Text style={styles.heroSmall}>Peak: {m.peak}</Text>}
             {!!m.lane && <Text style={styles.heroSmall}>{m.lane}</Text>}
+            {!!d.story?.mine && (st => st && <Text style={styles.heroSmall}>{st.icon} {st.name}</Text>)(d.story.list.find(x => x.key === d.story.mine))}
           </View>
         </View>
       </View>
@@ -213,6 +216,7 @@ function Overview({ d, go }) {
   const c = d.contract, k = d.club, a = d.agent, mine = a.list.find(x => x.key === a.mine);
   const goalsDone = c ? c.goals.filter(g => g.done).length : 0;
   return <>
+    {d.story && !d.story.mine && <Cta icon="📖" text="Every career has a story – choose where yours begins" onPress={() => go('story')} />}
     {d.bid && <Cta icon="💰" text={`${d.bid.sponsor?.name || 'A sponsor'} wants to buy you out of your contract – stay or move?`} onPress={() => go('contract')} />}
     {d.night?.mine && <Cta icon="🌙" text={`Sponsor Night: double XP in ${d.night.name} on ${d.night.date}`} onPress={() => go('contract')} />}
     {d.mood && (d.mood.warned || d.mood.last) && <Cta warn icon={d.mood.last ? '⚠️' : '😟'} text={d.mood.last ? `Last chance: your sponsor ends your contract on ${d.mood.last}` : 'Your sponsor is not happy – see why'} onPress={() => go('contract')} />}
@@ -510,6 +514,42 @@ function Agent({ d, act, busy }) {
   </>;
 }
 
+/* ------------------------------------------------------------------ story */
+function Story({ d, act, busy }) {
+  const S = d.story, mine = S.list.find(x => x.key === S.mine);
+  const [sure, setSure] = useState(null);
+  return <>
+    {mine && <View style={[styles.clHero, { backgroundColor: mine.color }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={styles.stIcon}><Text style={{ fontSize: 36 }}>{mine.icon}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Kicker text="Your story" color="#FFCC33" style={{ alignSelf: 'flex-start' }} />
+          <Text style={styles.clName}>{mine.name}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>{mine.tagline}</Text>
+        </View>
+      </View>
+      <Text style={{ color: C.white, fontSize: 15, lineHeight: 23 }}>{mine.story}</Text>
+      <View style={styles.stats}><Stat big={mine.short} small="your edge" /><Stat big={S.chosen} small="chapter one" /></View>
+    </View>}
+    <Card title={mine ? 'Change your story' : 'Where does your story begin?'} right={mine ? (S.next ? 'next change from ' + S.next : 'you can change it now') : 'choose one'}>
+      <Text style={styles.small}>Every career has a story. Pick the one that fits you: it is told on your Career page and gives you one small edge. You can change it once every {S.days} days{mine ? '; the new edge counts from that day' : ''}.</Text>
+      {S.list.map(x => (
+        <View key={x.key} style={[styles.agk, { borderTopColor: x.color }, x.key === S.mine && { borderColor: C.orange }]}>
+          {x.key === S.mine && <Text style={styles.loyal}>YOUR STORY</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={[styles.stIconSm, { backgroundColor: x.color }]}><Text style={{ fontSize: 22 }}>{x.icon}</Text></View>
+            <View style={{ flex: 1 }}><Text style={styles.h3}>{x.name}</Text><Text style={[styles.small, { fontStyle: 'italic' }]}>“{x.tagline}”</Text></View>
+          </View>
+          {sure === x.key && <Text style={[styles.p, { fontStyle: 'italic' }]}>{x.story}</Text>}
+          <Text style={styles.p}><Text style={{ color: C.ok, fontWeight: '900' }}>✓ </Text>{x.perk}</Text>
+          {x.key !== S.mine && !S.next && <Btn kind={sure === x.key ? 'pri' : 'default'} loading={busy === 'st' + x.key}
+            title={sure === x.key ? 'Tap again: this is me' : 'Read & choose'}
+            onPress={() => sure === x.key ? act('st' + x.key, { action: 'story', story: x.key }) : setSure(x.key)} />}
+        </View>))}
+    </Card>
+  </>;
+}
+
 /* ------------------------------------------------------------------ XP + news */
 function XP({ d }) {
   return <Card title={'Your XP · ' + d.me.xp.toLocaleString('en-GB')} right={'since ' + d.since}>
@@ -665,6 +705,8 @@ const styles = themed(C => ({
   dbSide: { alignItems: 'center', gap: 4, width: '34%' },
   dbName: { color: C.fg, fontWeight: '800', fontSize: 12, textAlign: 'center', textTransform: 'uppercase' },
   dbScore: { color: C.fg, fontSize: 30, fontWeight: '900' },
+  stIcon: { width: 68, height: 68, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  stIconSm: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   agk: { borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 14, padding: 12, gap: 6 },
   scrim: { flex: 1, backgroundColor: 'rgba(1,10,30,0.6)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: C.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '92%' },

@@ -10,6 +10,7 @@
 // POST {"action":"clubleave"}                          -> {ok, message}
 // POST {"action":"agent","agent":"kev"}                -> {ok, message}
 // POST {"action":"agentleave"}                         -> {ok, message}
+// POST {"action":"story","story":"pub"}                -> {ok, message}   (the player's background)
 // POST {"action":"read"}                               -> {ok}            (inbox opened: mark all as read)
 //
 // Everything runs through the website's own Career code (ddl-career-lib.php), exactly like career.php:
@@ -54,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'agentleave') {
         $err = ddl_agent_leave($pdo, $uid);
         $msg = 'You go on without an agent.';
+    } elseif ($act === 'story') {
+        $err = ddl_story_choose($pdo, $uid, (string)($in['story'] ?? ''));
+        $msg = 'Your story is written – read it in your inbox.';
     } elseif ($act === 'read') {
         $pdo->prepare('UPDATE ddl_career_inbox SET read_at = ? WHERE player_id = ? AND read_at IS NULL')->execute([ddl_career_now()->format('Y-m-d H:i:s'), $uid]);
     } else {
@@ -170,7 +174,7 @@ function career_view(PDO $pdo, array $C): array {
 
     // inbox
     $icons = ['welcome' => '👋', 'offer' => '📨', 'signed' => '✍️', 'levelup' => '⬆️', 'review' => '⚠️', 'leveldown' => '📉', 'comeback' => '🔥', 'safe' => '✅', 'goal' => '🎯',
-              'extended' => '🏆', 'ended' => '📭', 'fired' => '✂️', 'rival' => '⚔️', 'week' => '💪', 'raym' => '👑', 'fans' => '👥', 'scup' => '🏁', 'staff' => '📣'];
+              'extended' => '🏆', 'ended' => '📭', 'fired' => '✂️', 'rival' => '⚔️', 'week' => '💪', 'raym' => '👑', 'fans' => '👥', 'scup' => '🏁', 'staff' => '📣', 'story' => '📖'];
     $V['inbox'] = [];
     foreach ($C['inbox'] as $m) {
         $s = $m['sponsor'] !== '' ? career_sp($m['sponsor']) : null;
@@ -219,6 +223,12 @@ function career_view(PDO $pdo, array $C): array {
         'color' => $a[4], 'ini' => $a[5], 'quote' => $a[6], 'pros' => $a[7], 'cons' => $a[8], 'first' => explode(' ', $a[0])[0] === 'Big' ? 'Dave' : explode(' ', $a[0])[0]];
     $V['agent'] = ['mine' => (string)$AS['agent'], 'since' => $AS['row'] ? career_day($AS['row']['signed']) : '', 'cut' => (int)$AS['cut'], 'neg' => (int)$AS['neg'],
         'early' => (bool)$AS['early'], 'open' => $C['level'] >= 3, 'list' => $list, 'month' => $now->format('F')];
+
+    // background story
+    $SS = $C['story'] ?? ['story' => '', 'chosen' => '', 'next' => '']; $sl = [];
+    foreach (ddl_story_list() as $k => $s) $sl[] = ['key' => $k, 'name' => $s[0], 'icon' => $s[1], 'tagline' => $s[2], 'story' => str_replace('{name}', $p['display'], $s[3]),
+        'perk' => $s[4], 'short' => $s[5], 'color' => $s[6]];
+    $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl];
 
     // rival
     $V['rival'] = null;
