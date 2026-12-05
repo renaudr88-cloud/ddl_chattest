@@ -867,6 +867,11 @@ class ChatClient {
       this.set({ career: data });
       return data;
     },
+    // one club's profile: background, squad, recent seasons
+    async 'career.club'({ key }) {
+      const r = await this.site('chat-career.php?club=' + encodeURIComponent(key));
+      return r.club;
+    },
     // sign, negotiate, reply, club, clubleave, agent, agentleave, read: then the hub is loaded again
     async 'career.do'(body) {
       const r = await this.site('chat-career.php', { method: 'POST', body });

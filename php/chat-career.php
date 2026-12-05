@@ -3,6 +3,7 @@
 // Header: Authorization: Bearer <token from chat-login.php>
 //
 // GET  /chat-career.php                                -> {tester: false} or the whole Career hub (see career_view())
+// GET  /chat-career.php?club=boars                     -> {club: {...}}   (a club's background, squad and seasons)
 // POST {"action":"sign","offer":12,"strokes":[[x,y,x,y,...],...]}  -> {ok, message}   (signature drawn in the app, 0..1000 x 0..300)
 // POST {"action":"negotiate","offer":12,"ask":"boost"} -> {ok, message}
 // POST {"action":"reply","msg":99,"choice":"a"}       -> {ok, message}   (answers in the inbox, mission safe/bold, transfer bid)
@@ -69,6 +70,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($err) chat_json(400, ['error' => $err]);
     chat_json(200, ['ok' => true, 'message' => $msg]);
+}
+
+/* ============================== GET ?club=boars: one club's profile ============================== */
+if (isset($_GET['club'])) {
+    $P = ddl_club_profile($pdo, (string)$_GET['club'], $uid);
+    if (!$P) chat_json(404, ['error' => 'Club not found.']);
+    $L = ddl_career_levels(); $mine = ddl_club_of($pdo, $uid);
+    chat_json(200, ['club' => career_club($P['key']) + ['founded' => $P['founded'], 'home' => $P['home'], 'motto' => $P['motto'], 'story' => $P['story'],
+        'rival' => $P['rival'] ? career_club($P['rival']) : null, 'div' => $P['divName'], 'pos' => $P['pos'], 'pts' => $P['pts'], 'value' => $P['value'], 'cap' => $P['cap'],
+        'xp' => $P['xp'], 'month' => $P['month'], 'size' => DDL_CLUB_SIZE, 'mine' => $mine && $mine['club'] === $P['key'], 'history' => $P['history'],
+        'derby' => $P['derby'] ? ['opp' => career_club($P['derby']['opp']), 'me' => (int)$P['derby']['me'], 'them' => (int)$P['derby']['them']] : null,
+        'squad' => array_map(fn($s) => ['name' => $s['name'], 'level' => $L[$s['level']][0] ?? '', 'cups' => (int)$s['cups'], 'pts' => (int)$s['pts'], 'me' => (bool)$s['me'],
+            'since' => career_day($s['joined'])], $P['squad'])]]);
 }
 
 /* ============================== GET: the whole hub ============================== */

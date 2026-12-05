@@ -388,6 +388,8 @@ function Contract({ d, act, busy, onSign, onNeg }) {
 function Club({ d, act, busy }) {
   const k = d.club;
   const [sure, setSure] = useState(null);
+  const [open, setOpen] = useState(null);   // club key whose profile is open
+  const Tap = ({ club, children, style }) => <TouchableOpacity onPress={() => setOpen(club.key)} style={style} accessibilityRole="button" accessibilityLabel={'About the ' + club.name}>{children}</TouchableOpacity>;
   if (!k) return <Card><Text style={styles.muted}>Clubs are not available right now.</Text></Card>;
   return <>
     {k.offers.length > 0 && <Card title={k.mine ? '🛡️ Transfer bid' : '🛡️ Clubs want you'} right={`${k.offers.length} open`}>
@@ -407,6 +409,7 @@ function Club({ d, act, busy }) {
           <Btn kind="pri" title={o.bid ? (sure === o.id ? `Tap again: move to the ${o.club.name}` : `Move to the ${o.club.name}`) : `Join the ${o.club.name}`} loading={busy === 'cy' + o.id}
             onPress={() => o.bid && sure !== o.id ? setSure(o.id) : act('cy' + o.id, { action: 'club', offer: o.id, choice: 'yes' })} />
           <Btn title={o.bid ? 'Stay (+20 XP loyalty)' : 'Not now'} loading={busy === 'cn' + o.id} onPress={() => act('cn' + o.id, { action: 'club', offer: o.id, choice: 'no' })} />
+          <Btn kind="ghost" title={`About the ${o.club.name} ›`} onPress={() => setOpen(o.club.key)} />
           <Text style={styles.small}>Open until {o.until}</Text>
         </View>))}
     </Card>}
@@ -419,6 +422,7 @@ function Club({ d, act, busy }) {
             <Kicker text={'Your club · ' + k.div} color="#FFCC33" style={{ alignSelf: 'flex-start' }} />
             <Text style={styles.clName}>{k.mine.name}</Text>
             <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>Manager: {k.mine.manager}{k.since ? ' · member since ' + k.since : ''}</Text>
+            <TouchableOpacity onPress={() => setOpen(k.mine.key)} accessibilityRole="button"><Text style={{ color: '#FFCC33', fontWeight: '800', marginTop: 4 }}>About the club ›</Text></TouchableOpacity>
           </View>
         </View>
         <View style={styles.stats}>
@@ -442,9 +446,9 @@ function Club({ d, act, busy }) {
       </Card>
       <Card title="⚔️ Derby of the week">
         {k.derby ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={styles.dbSide}><ClubLogo club={k.mine} size={52} /><Text style={styles.dbName}>{k.mine.name}</Text></View>
+          <Tap club={k.mine} style={styles.dbSide}><ClubLogo club={k.mine} size={52} /><Text style={styles.dbName}>{k.mine.name}</Text></Tap>
           <Text style={styles.dbScore}>{k.derby.me} – {k.derby.them}</Text>
-          <View style={styles.dbSide}><ClubLogo club={k.derby.opp} size={52} /><Text style={styles.dbName}>{k.derby.opp?.name}</Text></View>
+          {k.derby.opp ? <Tap club={k.derby.opp} style={styles.dbSide}><ClubLogo club={k.derby.opp} size={52} /><Text style={styles.dbName}>{k.derby.opp.name}</Text></Tap> : <View style={styles.dbSide} />}
         </View> : <Text style={styles.muted}>No derby this week – there is no other club with players yet.</Text>}
         <Text style={styles.small}>Club points from ranked cups this week (Monday–Sunday). The winner gets +10 league points and every member +20 XP.</Text>
         <Btn title={sure === 'leave' ? 'Tap again to leave the club' : 'Leave the club'} kind={sure === 'leave' ? 'pri' : 'danger'} loading={busy === 'leave'}
@@ -462,14 +466,73 @@ function Club({ d, act, busy }) {
         {dv.rows.map(r => <View key={r.club.key} style={[styles.tr, r.mine && styles.meRow, !r.members && !r.pts && { opacity: 0.55 },
           r.zone === 'up' && { borderLeftWidth: 3, borderLeftColor: C.ok }, r.zone === 'down' && { borderLeftWidth: 3, borderLeftColor: C.bad }]}>
           <Text style={[styles.td, { width: 22, fontWeight: '800' }]}>{r.pos}</Text>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}><ClubLogo club={r.club} size={26} />
-            <Text style={[styles.td, { flexShrink: 1 }, r.mine && { fontWeight: '900' }]} numberOfLines={1}>{r.club.name}</Text></View>
+          <Tap club={r.club} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}><ClubLogo club={r.club} size={26} />
+            <Text style={[styles.td, { flexShrink: 1 }, r.mine && { fontWeight: '900' }]} numberOfLines={1}>{r.club.name}</Text></Tap>
           <Text style={[styles.td, styles.num]}>{r.members}</Text><Text style={[styles.td, styles.num, { fontWeight: '900' }]}>{r.pts}</Text>
         </View>)}
       </View>
       <Text style={styles.small}>{dv.note}</Text>
     </Card>)}
+    <Text style={[styles.small, { textAlign: 'center' }]}>Tap a club to see its story and its players.</Text>
+    {open && <ClubSheet clubKey={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
   </>;
+}
+
+// A club's profile: its background, who plays there and its recent seasons.
+function ClubSheet({ clubKey, onClose, onOpen }) {
+  const [c, setC] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { setC(null); setErr(null); chat.request('career.club', { key: clubKey }).then(setC).catch(e => setErr(e.message)); }, [clubKey]);
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.scrim} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={() => {}}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+            {!c && (err ? <Text style={styles.p}>{err}</Text> : <ActivityIndicator color={C.orange} style={{ margin: 30 }} />)}
+            {c && <>
+              <View style={[styles.clHero, { backgroundColor: c.c1 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <ClubLogo club={c} size={74} />
+                  <View style={{ flex: 1 }}>
+                    <Kicker text={(c.mine ? 'Your club · ' : '') + c.div} color="#FFCC33" style={{ alignSelf: 'flex-start' }} />
+                    <Text style={styles.clName}>{c.name}</Text>
+                    <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>Manager: {c.manager}</Text>
+                  </View>
+                </View>
+                {!!c.motto && <Text style={{ color: C.white, fontStyle: 'italic' }}>“{c.motto}”</Text>}
+                <View style={styles.stats}>
+                  <Stat big={c.pos ? '#' + c.pos : '–'} small={'in ' + c.div} />
+                  <Stat big={c.pts} small={'points in ' + c.month} />
+                  <Stat big={`${c.squad.length} / ${c.size}`} small="players" />
+                </View>
+              </View>
+              {!!c.story && <Text style={[styles.p, { fontSize: 15, lineHeight: 23 }]}>{c.story}</Text>}
+              <View style={{ gap: 0 }}>
+                {!!c.founded && <Line k="Founded" v={String(c.founded)} />}
+                {!!c.home && <Line k="Home" v={c.home} />}
+                {c.rival && <TouchableOpacity onPress={() => onOpen(c.rival.key)}><Line k="Arch-rival" v={c.rival.name + ' ›'} /></TouchableOpacity>}
+                <Line k="For members" v={`+${c.xp}% XP on ranked cups`} />
+              </View>
+              <Text style={styles.h2}>Squad</Text>
+              <View style={styles.table}>
+                <View style={[styles.tr, styles.th]}><Text style={[styles.thTxt, { flex: 1 }]}>PLAYER</Text><Text style={[styles.thTxt, styles.num]}>CUPS</Text><Text style={[styles.thTxt, styles.num]}>PTS</Text></View>
+                {c.squad.map((s, i) => <View key={i} style={[styles.tr, s.me && styles.meRow]}>
+                  <View style={{ flex: 1 }}><Text style={[styles.td, { fontWeight: '800' }]}>{s.name}</Text><Text style={styles.small}>{s.level}{s.me ? ' · you' : ''} · since {s.since}</Text></View>
+                  <Text style={[styles.td, styles.num]}>{s.cups}</Text><Text style={[styles.td, styles.num, { fontWeight: '900' }]}>{s.pts}</Text></View>)}
+                {Array.from({ length: Math.max(0, c.size - c.squad.length) }).map((_, i) => <View key={'f' + i} style={styles.tr}><Text style={styles.small}>Open spot – the manager is scouting</Text></View>)}
+              </View>
+              {c.derby && <TouchableOpacity onPress={() => c.derby.opp && onOpen(c.derby.opp.key)}>
+                <Text style={styles.p}>⚔️ Derby this week: <Text style={{ fontWeight: '900' }}>{c.derby.me} – {c.derby.them}</Text> vs {c.derby.opp?.name} ›</Text></TouchableOpacity>}
+              {c.history.length > 0 && <>
+                <Text style={styles.h2}>Recent seasons</Text>
+                {c.history.map((h, i) => <Line key={i} k={h.month} v={`${h.div} · #${h.pos} · ${h.pts} pts`} />)}
+              </>}
+            </>}
+            <Btn title="Close" onPress={onClose} />
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>);
 }
 
 /* ------------------------------------------------------------------ agent */
