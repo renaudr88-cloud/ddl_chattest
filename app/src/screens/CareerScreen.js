@@ -2,7 +2,7 @@
 // Everything comes from php/chat-career.php, which runs the website's own Career code (same rules, same data).
 // Parts: Overview, Inbox, Contract (offers, sign, negotiate, mood, mission), Club, Agent, XP and The Oche Times.
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Modal, Pressable, TouchableOpacity, ActivityIndicator, Image, PanResponder, Linking, TextInput } from 'react-native';
+import { View, Text, ScrollView, Modal, Pressable, TouchableOpacity, ActivityIndicator, Image, PanResponder, Linking, TextInput, Share } from 'react-native';
 import { chat, useChat } from '../chat';
 import { Header, Btn, Empty, RoomPicker, toast, showError, s as ui } from '../components';
 import { C, themed } from '../theme';
@@ -218,6 +218,7 @@ function Overview({ d, go, act, busy }) {
   const goalsDone = c ? c.goals.filter(g => g.done).length : 0;
   return <>
     {d.moment && <Cta icon="📖" text={`${d.moment.title} – a story moment is waiting for your choice`} onPress={() => go('inbox')} />}
+    {d.story?.tales?.ask && <Cta icon="🗞️" text={`The Oche Times wants a quote from you – ${d.story.tales.ask.ctx}`} onPress={() => go('story')} />}
     {d.story && !d.story.mine && <Cta icon="📖" text="Every career has a story – choose where yours begins" onPress={() => go('story')} />}
     {d.bid && <Cta icon="💰" text={`${d.bid.sponsor?.name || 'A sponsor'} wants to buy you out of your contract – stay or move?`} onPress={() => go('contract')} />}
     {d.night?.mine && <Cta icon="🌙" text={`Sponsor Night: double XP in ${d.night.name} on ${d.night.date}`} onPress={() => go('contract')} />}
@@ -640,7 +641,10 @@ function Story({ d, act, busy }) {
       <View style={styles.stats}><Stat big={mine.short} small="your edge" /><Stat big={S.chosen} small="chapter one" /></View>
     </View>}
     {mine && <Bio S={S} act={act} busy={busy} />}
+    {mine && S.tales && <Words T={S.tales} act={act} busy={busy} />}
+    {mine && S.tales && <People T={S.tales} />}
     {mine && <Chapters S={S} />}
+    {mine && S.tales && <ShareStory T={S.tales} act={act} busy={busy} />}
     <Card title={mine ? 'Change your story' : 'Where does your story begin?'} right={mine ? (S.next ? 'next change from ' + S.next : 'you can change it now') : 'choose one'}>
       <Text style={styles.small}>Every career has a story. Pick the one that fits you: it is told on your Career page and gives you one small edge. You can change it once every {S.days} days{mine ? '; the new edge counts from that day' : ''}.</Text>
       {S.list.map(x => (
@@ -659,6 +663,53 @@ function Story({ d, act, busy }) {
     </Card>
     {!mine && <Chapters S={S} />}
   </>;
+}
+// In your own words: The Oche Times asks for one line after a cup or a huge finish.
+function Words({ T, act, busy }) {
+  const [txt, setTxt] = useState('');
+  const send = () => {
+    const t = txt.trim();
+    if (t.length < 3) { toast('Write a few words first.', true); return; }
+    if (hasBad(t)) { toast('Keep it clean – The Oche Times is a family paper.', true); return; }
+    act('quote', { action: 'quote', q: T.ask.id, text: t }, () => setTxt(''));
+  };
+  if (!T.ask && !T.quotes.length) return null;
+  return <Card title="💬 In your own words" right={`${T.quotes.length} quote${T.quotes.length === 1 ? '' : 's'}`}>
+    {T.ask && <View style={[styles.goalOpt, { flexDirection: 'column', alignItems: 'stretch', borderColor: C.orange, borderWidth: 2 }]}>
+      <Kicker text="The Oche Times asks" style={{ alignSelf: 'flex-start' }} />
+      <Text style={[styles.p, { fontWeight: '800' }]}>Jess Carter wants one line from you, {T.ask.ctx}.</Text>
+      <TextInput value={txt} onChangeText={setTxt} maxLength={140} multiline placeholder="e.g. Every dart tonight was for my dad." placeholderTextColor={C.muted} style={[ui.input, { minHeight: 64, textAlignVertical: 'top' }]} />
+      <Text style={styles.small}>{txt.length}/140 · answer before {T.ask.until} · it goes in your story and maybe in The Oche Times</Text>
+      <Btn kind="pri" title="Send my quote" loading={busy === 'quote'} onPress={send} />
+    </View>}
+    {T.quotes.map((q, i) => <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: C.orange, paddingLeft: 12 }}>
+      <Text style={[styles.h3, { fontSize: 17, lineHeight: 23 }]}>“{q.quote}”</Text>
+      <Text style={styles.small}>{q.ctx.charAt(0).toUpperCase() + q.ctx.slice(1)} · {q.day}</Text></View>)}
+  </Card>;
+}
+// Your people: the person who got you into darts, your coach and the reporter – with their last message.
+function People({ T }) {
+  return <Card title="👥 Your people" right="they write to you">
+    {T.cast.map(c => <View key={c.key} style={[styles.goalOpt, { alignItems: 'flex-start', borderTopWidth: 4, borderTopColor: c.color }]}>
+      <Text style={{ fontSize: 24 }}>{c.icon}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.h3}>{c.name}</Text><Text style={styles.small}>{c.role}{c.when ? ' · ' + c.when : ''}</Text>
+        <Text style={[styles.p, { fontStyle: 'italic' }]}>{c.last ? `“${c.last}”` : 'No message yet.'}</Text>
+      </View></View>)}
+    {T.cast.length < 3 && <Text style={styles.small}>Tell us in your bio who got you into darts – they will start writing to you too.</Text>}
+  </Card>;
+}
+// Share: the public "My story so far" page.
+function ShareStory({ T, act, busy }) {
+  const share = () => Share.share({ message: 'My DDL Career story so far: ' + T.url, url: T.url }).catch(() => {});
+  return <Card title="🔗 Share your story" right={T.share ? 'public' : 'private'}>
+    <Text style={styles.small}>“My story so far”: your background, bio, your own words and the latest chapters on one page that anyone with the link can open.</Text>
+    {T.share ? <>
+      <Text style={[styles.p, { fontWeight: '800' }]} selectable>{T.url}</Text>
+      <Btn kind="pri" title="Share the link" onPress={share} />
+      <Btn kind="ghost" title="Make it private again" loading={busy === 'share'} onPress={() => act('share', { action: 'share', on: false })} />
+    </> : <Btn kind="pri" title="Share my story" loading={busy === 'share'} onPress={() => act('share', { action: 'share', on: true })} />}
+  </Card>;
 }
 // The story so far: chapters written by the results (newest first).
 function Chapters({ S }) {

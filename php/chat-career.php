@@ -11,6 +11,8 @@
 // POST {"action":"clubleave"}                          -> {ok, message}
 // POST {"action":"agent","agent":"kev"}                -> {ok, message}
 // POST {"action":"agentleave"}                         -> {ok, message}
+// POST {"action":"quote","q":5,"text":".."}         -> {ok, message}   (your own words for The Oche Times)
+// POST {"action":"share","on":true}                  -> {ok, message, url}  (the public "My story so far" page)
 // POST {"action":"story","story":"pub"}                -> {ok, message}   (the player's background)
 // POST {"action":"bio","town":"..","first":"pub",...}  -> {ok, message}   (the bio questions)
 // POST {"action":"goal","choice":1}                  -> {ok, message}   (monthly goal: 0 safe, 1 challenge, 2 dream)
@@ -61,6 +63,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'agentleave') {
         $err = ddl_agent_leave($pdo, $uid);
         $msg = 'You go on without an agent.';
+    } elseif ($act === 'quote') {
+        $err = ddl_tale_quote_save($pdo, $uid, (int)($in['q'] ?? 0), (string)($in['text'] ?? ''));
+        $msg = 'Quote sent to The Oche Times!';
+    } elseif ($act === 'share') {
+        $on = !empty($in['on']);
+        $err = ddl_tale_share($pdo, $uid, $on);
+        $msg = $on ? 'Your story page is live – share the link!' : 'Your story page is private again.';
     } elseif ($act === 'story') {
         $err = ddl_story_choose($pdo, $uid, (string)($in['story'] ?? ''));
         $msg = 'Your story is written – read it in your inbox.';
@@ -210,13 +219,13 @@ function career_view(PDO $pdo, array $C): array {
     $V['inbox'] = [];
     foreach ($C['inbox'] as $m) {
         $s = $m['sponsor'] !== '' ? career_sp($m['sponsor']) : null;
-        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff'; $isMo = strncmp($m['kind'], 'mo:', 3) === 0; $isGo = strncmp($m['kind'], 'go:', 3) === 0;
+        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff'; $isMo = strncmp($m['kind'], 'mo:', 3) === 0; $isGo = strncmp($m['kind'], 'go:', 3) === 0; $caW = preg_match('/^cast:(\w+):/', $m['kind'], $cw) ? $cw[1] : ''; $isTa = strncmp($m['kind'], 'tale:', 5) === 0;
         $body = (string)$m['body']; $sig = '';
-        if (($isSp || $isAg || $isGo || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
+        if (($isSp || $isAg || $isGo || $caW !== '' || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
         $V['inbox'][] = ['id' => (int)$m['id'], 'title' => (string)$m['title'], 'body' => $body, 'sig' => $sig, 'ago' => career_ago($m['created_at']), 'new' => !$m['read_at'],
-            'icon' => $icons[$m['kind']] ?? ($isMo ? '📖' : (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : ($isGo ? '🎯' : '💼'))))),
+            'icon' => $icons[$m['kind']] ?? ($isMo ? '📖' : (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : ($isGo ? '🎯' : ($isTa ? '📖' : ($caW !== '' ? (['mentor' => '❤️', 'coach' => '📋', 'reporter' => '📰'][$caW] ?? '💬') : '💼'))))))),
             'logo' => $s['logo'] ?? '', 'dark' => (bool)($s['dark'] ?? false), 'color' => $isSp ? $s['color'] : '',
-            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isGo ? 'From the Career Office' : ($isSt ? 'From DDL' : ($isMo ? 'Story moment' : '')))), 'answer' => career_answer($C, (int)$m['id'])];
+            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isGo ? 'From the Career Office' : ($caW !== '' ? (['mentor' => 'From home', 'coach' => 'From your coach', 'reporter' => 'From The Oche Times'][$caW] ?? '') : ($isTa ? 'Your story continues' : ($isSt ? 'From DDL' : ($isMo ? 'Story moment' : '')))))), 'answer' => career_answer($C, (int)$m['id'])];
     }
 
     // club
@@ -264,7 +273,11 @@ function career_view(PDO $pdo, array $C): array {
     $V['moment'] = !empty($SS['moment']) ? ['title' => $SS['moment']['title']] : null;
     $V['story'] = ['mine' => (string)$SS['story'], 'chosen' => career_day($SS['chosen']), 'next' => career_day($SS['next']), 'days' => DDL_STORY_CHANGE_DAYS, 'list' => $sl,
         'bio' => (object)($SS['bio'] ?? []), 'bioText' => ddl_story_bio_text($SS['bio'] ?? [], $p['display']), 'questions' => $qs,
-        'chapters' => ddl_story_chapters($pdo, (int)$p['id'], $C)];
+        'chapters' => ddl_story_chapters($pdo, (int)$p['id'], $C), 'tales' => $C['tales'] ?? null];
+    if (!empty($V['story']['tales'])) { $T =& $V['story']['tales'];
+        foreach ($T['quotes'] as &$q) $q['day'] = career_day($q['day']); unset($q);
+        foreach ($T['cast'] as &$c) $c['when'] = career_day($c['when']); unset($c);
+        if ($T['ask']) $T['ask']['until'] = career_day($T['ask']['until']); unset($T); }
 
     // rival
     $V['rival'] = null;
