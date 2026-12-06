@@ -62,7 +62,7 @@ export default function CareerScreen() {
           : <ActivityIndicator color={C.orange} size="large" style={{ marginTop: 40 }} />)}
         {d && <>
           <Hero d={d} big={part === 'overview'} onSponsor={() => go('contract')} />
-          {part === 'overview' && <Overview d={d} go={go} />}
+          {part === 'overview' && <Overview d={d} go={go} act={act} busy={busy} />}
           {part === 'story' && <Story d={d} act={act} busy={busy} />}
           {part === 'inbox' && <Inbox d={d} act={act} busy={busy} />}
           {part === 'contract' && <Contract d={d} act={act} busy={busy} onSign={setSign} onNeg={setNeg} />}
@@ -213,7 +213,7 @@ function Hero({ d, big, onSponsor }) {
 }
 
 /* ------------------------------------------------------------------ overview */
-function Overview({ d, go }) {
+function Overview({ d, go, act, busy }) {
   const c = d.contract, k = d.club, a = d.agent, mine = a.list.find(x => x.key === a.mine);
   const goalsDone = c ? c.goals.filter(g => g.done).length : 0;
   return <>
@@ -224,6 +224,7 @@ function Overview({ d, go }) {
     {d.mood && (d.mood.warned || d.mood.last) && <Cta warn icon={d.mood.last ? '⚠️' : '😟'} text={d.mood.last ? `Last chance: your sponsor ends your contract on ${d.mood.last}` : 'Your sponsor is not happy – see why'} onPress={() => go('contract')} />}
     {k?.offers.length > 0 && <Cta icon="🛡️" text={k.offers[0].bid ? `Transfer bid: the ${k.offers[0].club.name} want you – move or stay?` : k.offers.length > 1 ? `${k.offers.length} clubs want you – pick your club` : `The ${k.offers[0].club.name} want you – join the club?`} onPress={() => go('club')} />}
     {d.offers.length > 0 && <Cta icon="📨" text={`${d.offers.length} sponsors want to sign you – compare and sign`} onPress={() => go('contract')} />}
+    <Goal g={d.goal} act={act} busy={busy} />
 
     <Tile title="Contract" onPress={() => go('contract')}>
       {c ? <>
@@ -252,6 +253,12 @@ function Overview({ d, go }) {
         <View style={{ flex: 1 }}><Text style={styles.h3}>{mine.name}</Text><Text style={styles.small}>“{mine.nick}” · {mine.pct}% commission · cut this month −{a.cut} XP</Text></View></View>
         : <Text style={styles.muted}>No agent yet – {a.list.filter(x => !x.lock).length} agents want to work with you.</Text>}
     </Tile>}
+    {d.fans && <Tile title="👥 Fans" right={d.fans.next ? `next: ${d.fans.next.toLocaleString('en-GB')}` : 'max level'}>
+      <Text style={[styles.h2, { fontSize: 30 }]}>{d.fans.fans.toLocaleString('en-GB')}</Text>
+      {d.fans.perks.map((k, i) => <View key={i} style={styles.whyRow}>
+        <Text style={[styles.p, { flex: 1 }, k.on && { color: C.ok, fontWeight: '800' }]}>{k.on ? '✓ ' : ''}{k.label}</Text>
+        <Text style={[styles.small, { flex: 1, textAlign: 'right' }]}>{k.value}</Text></View>)}
+    </Tile>}
     {d.rival && <Tile title="⚔️ Rival">
       <Text style={styles.h3}>{d.rival.name}</Text>
       <Text style={[styles.h2, { fontSize: 30 }]}>{d.rival.w} – {d.rival.l}</Text>
@@ -279,6 +286,38 @@ function Overview({ d, go }) {
       {d.xpList.slice(0, 3).map((e, i) => <Text key={i} style={styles.p} numberOfLines={1}>+{e.xp} · {e.label}</Text>)}
     </Tile>
   </>;
+}
+// The monthly goal: three goals from your agent (or the Career Office) – pick one, then follow the progress.
+function Goal({ g, act, busy }) {
+  if (!g) return null;
+  const tone = [C.muted, C.orange, '#e0a100'];
+  const head = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <AgentAvatar a={{ color: g.initials === 'DDL' ? C.orange : g.color, ini: g.initials }} size={44} />
+    <View style={{ flex: 1 }}>
+      <Kicker text={`Monthly goal · ${g.month}`} />
+      <Text style={[styles.h3, { marginTop: 4 }]}>{g.choice < 0 ? 'What do you go for this month?' : g.opts[g.choice].label}</Text>
+      <Text style={styles.small}>From {g.from}{g.choice < 0 ? ` · choose by ${g.pickBy}, otherwise it’s the safe goal` : ''}</Text>
+    </View></View>;
+  if (g.choice < 0) return <View style={[ui.card, { gap: 10, borderTopWidth: 4, borderTopColor: C.orange }]}>
+    {head}
+    {g.opts.map((o, i) => <View key={i} style={[styles.goalOpt, i === 1 && { borderColor: C.orange, borderWidth: 2 }, i === 2 && { backgroundColor: C.navy, borderColor: '#e0a100', borderWidth: 2 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.kicker, { color: tone[i] }]}>{o.name}</Text>
+        <Text style={[styles.p, { fontWeight: '800' }, i === 2 && { color: '#fff' }]}>{o.label}</Text>
+        <Text style={[styles.h3, i === 2 && { color: '#fff' }]}>+{o.xp} XP</Text>
+      </View>
+      <Btn small kind={i === 1 ? 'pri' : 'default'} title="Go for it" loading={busy === 'goal' + i} onPress={() => act('goal' + i, { action: 'goal', choice: i })} />
+    </View>)}
+    <Text style={styles.small}>Progress counts from the day you choose until the end of {g.month}. Missing it costs nothing.</Text>
+  </View>;
+  return <View style={[ui.card, { gap: 10, borderTopWidth: 4, borderTopColor: C.orange }]}>
+    {head}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flex: 1 }}><Bar pct={g.pct} h={10} /></View>
+      <Text style={[styles.h3, { fontSize: 15 }]}>{g.progress}</Text></View>
+    <Text style={styles.p}>{g.status === 'done' ? `✅ Reached – +${g.opts[g.choice].xp} XP is yours. New goals on the 1st.`
+      : g.status === 'missed' ? 'Not reached this month.' : `${g.opts[g.choice].name} · +${g.opts[g.choice].xp} XP · ${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`}</Text>
+  </View>;
 }
 function Tile({ title, right, onPress, children }) {
   const body = <View style={[ui.card, { gap: 8 }]}>
@@ -779,6 +818,7 @@ const styles = themed(C => ({
   muted: { color: C.muted, fontSize: 14 },
   foot: { color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 6 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  goalOpt: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12 },
   kicker: { fontSize: 11, fontWeight: '800', letterSpacing: 2.2, textTransform: 'uppercase' },
   kLine: { width: 14, height: 2 },
   plate: { backgroundColor: '#fff', borderRadius: 10, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 6 },

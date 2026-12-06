@@ -13,6 +13,7 @@
 // POST {"action":"agentleave"}                         -> {ok, message}
 // POST {"action":"story","story":"pub"}                -> {ok, message}   (the player's background)
 // POST {"action":"bio","town":"..","first":"pub",...}  -> {ok, message}   (the bio questions)
+// POST {"action":"goal","choice":1}                  -> {ok, message}   (monthly goal: 0 safe, 1 challenge, 2 dream)
 // POST {"action":"read"}                               -> {ok}            (inbox opened: mark all as read)
 //
 // Everything runs through the website's own Career code (ddl-career-lib.php), exactly like career.php:
@@ -54,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lv = $pdo->prepare('SELECT level FROM ddl_career_state WHERE player_id = ?'); $lv->execute([$uid]);
         $err = ddl_agent_sign($pdo, $uid, (string)($in['agent'] ?? ''), max(1, (int)$lv->fetchColumn()));
         $msg = 'Agent signed! He will write to you in your inbox.';
+    } elseif ($act === 'goal') {
+        $err = ddl_goal_pick($pdo, $uid, (int)($in['choice'] ?? -1));
+        $msg = 'Goal set – go and get it!';
     } elseif ($act === 'agentleave') {
         $err = ddl_agent_leave($pdo, $uid);
         $msg = 'You go on without an agent.';
@@ -187,6 +191,16 @@ function career_view(PDO $pdo, array $C): array {
             'choice' => (string)$m['choice'], 'status' => $m['status'], 'progress' => (string)$m['progress'], 'ends' => career_day($m['ends']),
             'answer' => ($m['status'] === 'open' && $m['choice'] === '' && (int)$m['inbox_id']) ? (int)$m['inbox_id'] : 0]; }
 
+    // monthly goal + what the fans do
+    $V['goal'] = null;
+    if (!empty($C['agoal'])) { $g = $C['agoal'];
+        $V['goal'] = ['month' => $g['month'], 'status' => $g['status'], 'choice' => (int)$g['choice'], 'from' => $g['from'], 'initials' => $g['initials'], 'color' => $g['color'],
+            'pickBy' => career_day($g['pick_by']), 'daysLeft' => max(0, (int)round((strtotime($g['ends']) - strtotime($today)) / 86400)),
+            'opts' => array_map(fn($o) => ['name' => $o['name'], 'label' => $o['label'], 'xp' => (int)$o['xp']], $g['opts']),
+            'progress' => (string)($g['progress'] ?? ''), 'pct' => (int)($g['pct'] ?? 0)]; }
+    $V['fans'] = !empty($C['fanx']) ? ['fans' => (int)$C['fanx']['fans'], 'next' => (int)$C['fanx']['next'],
+        'perks' => array_map(fn($k) => ['label' => (string)$k[0], 'value' => (string)$k[1], 'on' => (bool)$k[2]], $C['fanx']['perks'])] : null;
+
     // this week
     $V['week'] = array_map(fn($t) => ['label' => $t['label'], 'have' => (int)$t['have'], 'need' => (int)$t['need'], 'done' => $t['have'] >= $t['need']], $C['week']);
 
@@ -196,13 +210,13 @@ function career_view(PDO $pdo, array $C): array {
     $V['inbox'] = [];
     foreach ($C['inbox'] as $m) {
         $s = $m['sponsor'] !== '' ? career_sp($m['sponsor']) : null;
-        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff'; $isMo = strncmp($m['kind'], 'mo:', 3) === 0;
+        $isSp = $s && strncmp($m['kind'], 'sp:', 3) === 0; $isAg = strncmp($m['kind'], 'ag:', 3) === 0; $isCl = strncmp($m['kind'], 'club:', 5) === 0; $isSt = $m['kind'] === 'staff'; $isMo = strncmp($m['kind'], 'mo:', 3) === 0; $isGo = strncmp($m['kind'], 'go:', 3) === 0;
         $body = (string)$m['body']; $sig = '';
-        if (($isSp || $isAg || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
+        if (($isSp || $isAg || $isGo || $isCl || $isSt) && ($cut = mb_strrpos($body, ' — ')) !== false) { $sig = mb_substr($body, $cut + 3); $body = mb_substr($body, 0, $cut); }
         $V['inbox'][] = ['id' => (int)$m['id'], 'title' => (string)$m['title'], 'body' => $body, 'sig' => $sig, 'ago' => career_ago($m['created_at']), 'new' => !$m['read_at'],
-            'icon' => $icons[$m['kind']] ?? ($isMo ? '📖' : (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : '💼')))),
+            'icon' => $icons[$m['kind']] ?? ($isMo ? '📖' : (strncmp($m['kind'], 'fan:', 4) === 0 ? '💌' : ($isCl ? '🛡️' : ($isAg ? '🕴️' : ($isGo ? '🎯' : '💼'))))),
             'logo' => $s['logo'] ?? '', 'dark' => (bool)($s['dark'] ?? false), 'color' => $isSp ? $s['color'] : '',
-            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isSt ? 'From DDL' : ($isMo ? 'Story moment' : ''))), 'answer' => career_answer($C, (int)$m['id'])];
+            'from' => $isSp ? 'From ' . $s['name'] : ($isAg ? 'From your agent' : ($isGo ? 'From the Career Office' : ($isSt ? 'From DDL' : ($isMo ? 'Story moment' : '')))), 'answer' => career_answer($C, (int)$m['id'])];
     }
 
     // club
