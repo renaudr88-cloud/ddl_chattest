@@ -17,6 +17,8 @@
 // POST {"action":"bio","town":"..","first":"pub",...}  -> {ok, message}   (the bio questions)
 // POST {"action":"goal","choice":1}                  -> {ok, message}   (monthly goal: 0 safe, 1 challenge, 2 dream)
 // POST {"action":"read"}                               -> {ok}            (inbox opened: mark all as read)
+// POST {"action":"begin","agree":true}                 -> {ok, message}   (Start my career, for a player without a career)
+// The Career Tour (career-bot.php) has its own file: chat-career-tour.php
 //
 // Everything runs through the website's own Career code (ddl-career-lib.php), exactly like career.php:
 // same rules, same tables, same messages. This file only turns it into JSON for the app.
@@ -29,7 +31,16 @@ $pdo = chat_db();
 require_once __DIR__ . '/ddl-career-lib.php';
 ddl_career_tables($pdo);
 
-if (!ddl_career_is_beta($pdo, $uid)) chat_json(200, ['tester' => false]);
+// Start my career (Career Mode is optional; the same as the button on career.php)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !ddl_career_is_beta($pdo, $uid)) {
+    $in = json_decode(file_get_contents('php://input'), true) ?: [];
+    if (($in['action'] ?? '') === 'begin' && function_exists('ddl_career_begin')) {
+        if (empty($in['agree'])) chat_json(400, ['error' => 'Tick the box to start your career.']);
+        if (!ddl_career_begin($pdo, $uid)) chat_json(400, ['error' => 'Career Mode is not open for you yet.']);
+        chat_json(200, ['ok' => true, 'message' => 'Your career has started. Good luck!']);
+    }
+}
+if (!ddl_career_is_beta($pdo, $uid)) chat_json(200, ['tester' => false, 'canStart' => function_exists('ddl_career_is_tester') && ddl_career_is_tester($pdo, $uid)]);
 
 /* ============================== POST: an action ============================== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

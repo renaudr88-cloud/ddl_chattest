@@ -129,7 +129,8 @@ export default function HomeScreen() {
   const { width: winW, height: winH } = useWindowDimensions();
   const flat = winW > winH && winH < 600;
   // Career Mode beta testers get a Career tab (after My DDL).
-  const tabs = st.career?.tester ? [...TABS.slice(0, 4), ['career', '💼', 'Career'], ...TABS.slice(4)] : TABS;
+  // Career tab: players with a career, and everyone who may start one (Career Mode open for everyone)
+  const tabs = st.career?.tester || st.career?.canStart ? [...TABS.slice(0, 4), ['career', '💼', 'Career'], ...TABS.slice(4)] : TABS;
   let body;
   // An open chat fills the screen (like WhatsApp): no platform switch, install bar or bottom tabs; ‹ goes back.
   let fullChat = !!dm;
@@ -215,7 +216,7 @@ export default function HomeScreen() {
       {!fullChat && !admin && (
         <View style={styles.tabs}>
           {tabs.map(([k, ic, label]) => {
-            const badge = k === 'career' ? (st.career?.unread || 0) + (st.career?.offers?.length || 0) + (st.career?.club?.offers?.length || 0) : k === 'myddl' ? (st.checkinDue || []).length : k === 'messages' ? unreadDMs + (st.noticesUnread || 0) : k === 'help' && isAdmin ? openHelp
+            const badge = k === 'career' ? (st.career?.unread || 0) + (st.career?.offers?.length || 0) + (st.career?.club?.offers?.length || 0) + (st.tour?.tour?.my ? 1 : 0) : k === 'myddl' ? (st.checkinDue || []).length : k === 'messages' ? unreadDMs + (st.noticesUnread || 0) : k === 'help' && isAdmin ? openHelp
               : k === 'chat' ? (isAdmin ? (st.raffle?.requests || []).filter(x => x.status === 'pending').length : 0)
                 + ['general', 'tournament', 'premier', 'raffle'].reduce((n, r) => n + mentionCount(st, `${r}:${st.platform}`), 0) + newMatches(st, st.platform)
                 + channelsHere(st).reduce((n, c) => n + (c.my === 'member' ? mentionCount(st, 'ch:' + c.id) : 0) + (c.my === 'invited' ? 1 : 0)

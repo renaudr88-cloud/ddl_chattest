@@ -59,7 +59,8 @@ const initial = {
   checkinDue: [],          // [{id, name}] my tournaments with check-in open where I have not checked in yet (php/chat-matches.php)
   channels: [],            // chat rooms staff made: [{id, name, desc, emoji, platform, access, members: [{id, name, s}], my}]
   myddl: null,             // My DDL tab: {tournaments: {mine, open}, leagues, avg, at} (php/chat-myddl.php)
-  career: null,            // Career tab (beta testers): {tester: false} or the whole Career hub (php/chat-career.php)
+  career: null,            // Career tab: {tester: false, canStart} or the whole Career hub (php/chat-career.php)
+  tour: null,              // Career Tour (php/chat-career-tour.php): tournament, Order of Merit, bank, trophies, Hall of Fame, bots, players
 };
 
 // Players I blocked: their messages, private chats, friendlies and listings are hidden for me.
@@ -877,6 +878,39 @@ class ChatClient {
       const r = await this.site('chat-career.php', { method: 'POST', body });
       if (body.action === 'read') this.set(st => ({ career: st.career && { ...st.career, unread: 0, inbox: (st.career.inbox || []).map(m => ({ ...m, new: false })) } }));
       else await this.actions['career.get'].call(this).catch(() => {});
+      return r;
+    },
+    // Start my career (a player without a career, Career Mode open for everyone)
+    async 'career.begin'() {
+      const r = await this.site('chat-career.php', { method: 'POST', body: { action: 'begin', agree: true } });
+      await this.actions['career.get'].call(this).catch(() => {});
+      this.actions['tour.get'].call(this).catch(() => {});
+      return r;
+    },
+    // Career Tour (career-bot.php on the website): php/chat-career-tour.php runs the website's own Career Tour code.
+    async 'tour.get'() {
+      const r = await this.site('chat-career-tour.php');
+      const data = { ...r, got: Date.now() };
+      this.set({ tour: data });
+      return data;
+    },
+    // challenge, cancel, interview: then the Career Tour is loaded again
+    async 'tour.do'(body) {
+      const r = await this.site('chat-career-tour.php', { method: 'POST', body });
+      await this.actions['tour.get'].call(this).catch(() => {});
+      return r;
+    },
+    // The Dartsmind end screen of a Career Tour match ({match}) or a Bot Challenge ({challenge}), read by the website.
+    async 'tour.shot'({ match, challenge, uri, name = 'screenshot.jpg', type = 'image/jpeg' }) {
+      const form = new FormData();
+      form.append('action', 'shot');
+      if (match) form.append('match', String(match)); else form.append('challenge', String(challenge));
+      if (Platform.OS === 'web') form.append('screenshot', await (await fetch(uri)).blob(), name);
+      else form.append('screenshot', { uri, name, type });
+      const r = await this.siteForm('chat-career-tour.php', form);
+      await this.actions['tour.get'].call(this).catch(() => {});
+      this.actions['career.get'].call(this).catch(() => {});
+      if (!r.ok) fail('shot', r.message || "Couldn't read that screenshot. Try again.");
       return r;
     },
     async 'myddl.join'({ id }) {

@@ -1,4 +1,4 @@
-// Career Mode (beta) in the app: the same Career hub as career.php on ddl-online.com, for the beta testers.
+// Career Mode in the app: the same Career hub as career.php on ddl-online.com, with the Career Tour (CareerTour.js).
 // Everything comes from php/chat-career.php, which runs the website's own Career code (same rules, same data).
 // Parts: Overview, Inbox, Contract (offers, sign, negotiate, mood, mission), Club, Agent, XP and The Oche Times.
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { chat, useChat } from '../chat';
 import { Header, Btn, Empty, RoomPicker, toast, showError, s as ui } from '../components';
 import { C, themed } from '../theme';
 import { hasBad } from '../filter';
+import CareerTour from './CareerTour';
 
 const site = path => Linking.openURL('https://ddl-online.com/' + path);
 
@@ -27,6 +28,10 @@ export default function CareerScreen() {
     setLoading(false);
   };
   useEffect(() => { if (!st.career || Date.now() - (st.career.got || 0) > 60_000) load(); }, []);
+  // the Career Tour too (for the badge and the banner on the Overview)
+  useEffect(() => { if (d && (!st.tour || Date.now() - (st.tour.got || 0) > 60_000)) chat.request('tour.get').catch(() => {}); }, [!!d]);
+  const [agree, setAgree] = useState(false);
+  const begin = async () => { setBusy('begin'); try { const r = await chat.request('career.begin'); toast(r.message || 'Your career has started!'); } catch (e) { showError(e); } setBusy(null); };
   // Inbox opened: everything in it is read now (like on the website).
   useEffect(() => { if (part === 'inbox' && d?.unread) chat.request('career.do', { action: 'read' }).catch(() => {}); }, [part, d?.unread]);
 
@@ -40,6 +45,7 @@ export default function CareerScreen() {
 
   const parts = d ? [
     ['overview', 'Overview'],
+    ['tour', '🏆 Career Tour', st.tour?.tour?.my ? 1 : 0],
     ['story', 'Story', d.story?.mine ? 0 : 1],
     ['inbox', 'Inbox', part === 'inbox' ? 0 : d.unread],
     ['contract', 'Contract', d.offers.length],
@@ -51,17 +57,31 @@ export default function CareerScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Career" subtitle="Career Mode · beta"
+      <Header title="Career" subtitle="Career Mode"
         right={<TouchableOpacity onPress={load} style={{ padding: 6 }} accessibilityLabel="Refresh">
           {loading ? <ActivityIndicator color={C.orange} /> : <Text style={{ color: C.white, fontSize: 20 }}>↻</Text>}</TouchableOpacity>} />
       {d && <RoomPicker rooms={parts} value={part} onChange={go} />}
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}>
         {!d && (error ? <View style={ui.card}><Text style={{ color: C.fg }}>{error}</Text><Btn kind="pri" title="Try again" onPress={load} /></View>
-          : st.career && !st.career.tester ? <View style={ui.card}><Text style={styles.h2}>Career Mode</Text>
-            <Text style={styles.p}>Career Mode is being tested by a small group of players and is coming to everyone in January.</Text></View>
+          : st.career && !st.career.tester ? (st.career.canStart
+            ? <View style={[ui.card, { gap: 10 }]}>
+                <Kicker text="Career Mode" />
+                <Text style={styles.h2}>Start your career</Text>
+                <Text style={styles.p}>Your darts career on the DDL: levels, sponsor contracts, a club, an agent, your own story, and the Career Tour: weekly tournaments against 250 virtual players, from the Café to the Worlds.</Text>
+                <Text style={styles.small}>Career Mode is optional. Not starting changes nothing for your league or tournaments.</Text>
+                <TouchableOpacity onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }} accessibilityRole="checkbox" accessibilityState={{ checked: agree }}>
+                  <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.orange, alignItems: 'center', justifyContent: 'center', backgroundColor: agree ? C.orange : 'transparent' }}>{agree && <Text style={{ color: C.white, fontWeight: '900' }}>✓</Text>}</View>
+                  <Text style={[styles.p, { flex: 1 }]}>I want to start my career.</Text>
+                </TouchableOpacity>
+                <Btn kind="pri" title="Start my career" disabled={!agree} loading={busy === 'begin'} onPress={begin} />
+              </View>
+            : <View style={ui.card}><Text style={styles.h2}>Career Mode</Text>
+            <Text style={styles.p}>Career Mode is not open for you yet.</Text></View>)
           : <ActivityIndicator color={C.orange} size="large" style={{ marginTop: 40 }} />)}
         {d && <>
-          <Hero d={d} big={part === 'overview'} onSponsor={() => go('contract')} />
+          {part !== 'tour' && <Hero d={d} big={part === 'overview'} onSponsor={() => go('contract')} />}
+          {part === 'tour' && <CareerTour />}
+          {part === 'overview' && <TourBanner t={st.tour} onPress={() => go('tour')} />}
           {part === 'overview' && <Overview d={d} go={go} act={act} busy={busy} />}
           {part === 'story' && <Story d={d} act={act} busy={busy} />}
           {part === 'inbox' && <Inbox d={d} act={act} busy={busy} />}
@@ -80,6 +100,19 @@ export default function CareerScreen() {
         onAsk={ask => act('neg', { action: 'negotiate', offer: neg.id, ask }, () => setNeg(null))} busy={busy === 'neg'} />}
     </View>
   );
+}
+
+/* ------------------------------------------------------------------ Career Tour banner on the Overview */
+function TourBanner({ t, onPress }) {
+  const T = t?.tester ? t.tour : null, my = T?.my;
+  return <TouchableOpacity onPress={onPress} style={styles.tourBan} accessibilityRole="button" accessibilityLabel="Open the Career Tour">
+    <Kicker text={'Career Tour' + (T ? ' · ' + T.stageName : '')} color="#FF9A3C" />
+    <Text style={styles.tourBanName}>{T ? T.name : 'Play the virtual tour'}</Text>
+    <Text style={styles.tourBanSmall}>{my ? `Your next match: ${my.opp?.name || 'your opponent'} · bot level ${my.level} · first to ${my.firstTo} · ${T.left}`
+      : T && T.status === 'open' ? 'Waiting for the other matches in your tournament' : T ? 'Tournament finished · the next one starts on Monday'
+      : 'Weekly tournaments against 250 virtual players · from the Café to the Worlds'}</Text>
+    <View style={styles.tourBanBtn}><Text style={styles.tourBanBtnTxt}>{my ? 'Play your match →' : 'Open the Career Tour →'}</Text></View>
+  </TouchableOpacity>;
 }
 
 /* ------------------------------------------------------------------ small pieces */
@@ -862,6 +895,11 @@ function NegSheet({ o, d, onClose, onAsk, busy }) {
 }
 
 const styles = themed(C => ({
+  tourBan: { backgroundColor: C.navy, borderRadius: 16, padding: 16, gap: 6, borderLeftWidth: 6, borderLeftColor: C.orange },
+  tourBanName: { color: C.white, fontSize: 22, fontWeight: '900', textTransform: 'uppercase' },
+  tourBanSmall: { color: C.barMuted, fontSize: 13, lineHeight: 18 },
+  tourBanBtn: { alignSelf: 'flex-start', backgroundColor: C.orange, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9, marginTop: 4 },
+  tourBanBtnTxt: { color: C.white, fontWeight: '900', fontSize: 14, textTransform: 'uppercase' },
   h2: { color: C.fg, fontSize: 18, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5, flexShrink: 1 },
   h3: { color: C.fg, fontSize: 16, fontWeight: '900' },
   p: { color: C.fg, fontSize: 14, lineHeight: 20 },
