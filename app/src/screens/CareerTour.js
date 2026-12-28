@@ -141,6 +141,7 @@ function Tournament({ t, act, shot, busy, go }) {
       <Bracket T={T} />
     </>}
     {!T && t.interview && <Interview iv={t.interview} act={act} busy={busy} />}
+    {t.opens && <Opens O={t.opens} act={act} shot={shot} busy={busy} />}
     <Card title="Your road">
       <View style={styles.wrap}>{t.road.map(r => <Text key={r.key} style={[styles.road, { borderColor: r.color }, r.now && { backgroundColor: r.color, color: C.white }, !r.played && !r.now && { opacity: 0.45 }]}>{r.name}</Text>)}</View>
       <View style={styles.wrap}>
@@ -166,11 +167,42 @@ function Tournament({ t, act, shot, busy, go }) {
     {t.history.length > 0 && <Card title="Your tournaments">
       {t.history.map((h, i) => <View key={i} style={styles.row}>
         <View style={[styles.dot, { backgroundColor: h.color }]} />
-        <View style={{ flex: 1 }}><Text style={styles.p} numberOfLines={1}>{h.won ? '🏆 ' : ''}{h.name}</Text><Text style={styles.small}>{h.stage} · {h.season ? 'season ' + h.season : 'pre-season'}</Text></View>
+        <View style={{ flex: 1 }}><Text style={styles.p} numberOfLines={1}>{h.won ? '🏆 ' : ''}{h.name}</Text><Text style={styles.small}>{h.stage}{h.open ? ' · Open' : ''} · {h.season ? 'season ' + h.season : 'pre-season'}</Text></View>
         <View style={{ alignItems: 'flex-end' }}><Text style={[styles.p, { fontWeight: '800' }]}>{h.finish}</Text><Text style={styles.small}>{h.prize ? money(h.prize) : '–'}</Text></View>
       </View>)}
     </Card>}
   </>;
+}
+
+/* Extra Open tournaments of this week: enter as many as you can pay for */
+function Opens({ O, act, shot, busy }) {
+  return <Card title="Extra tournaments · Opens">
+    <Text style={styles.small}>Enter as many Opens as you can pay for, at any level, on your own risk. Prize money for your bank and a trophy for your cabinet; no XP, no promotion, no Order of Merit money. {O.entriesOpen ? 'Entries close on Saturday night.' : 'Entries are closed for this week. New Opens on Monday.'}</Text>
+    <View style={styles.wrap}>
+      {O.list.map(o => <View key={o.oid} style={[styles.opCard, { borderTopColor: o.color }, o.entered && { borderColor: o.color }]}>
+        <Text style={[styles.opLab, { color: o.color === '#0A1F44' ? C.orange : o.color }]}>{o.stage}{o.variant === 'high' ? ' · High stakes' : o.variant === 'budget' ? ' · Budget' : ' level'}</Text>
+        <Text style={styles.opName} numberOfLines={4}>{o.name}</Text>
+        <Text style={styles.small}>{o.size} players · bot {o.bots}</Text>
+        <Text style={styles.small}>Entry <Text style={styles.opNum}>{money(o.fee)}</Text> · Winner <Text style={styles.opNum}>{money(o.win)}</Text></Text>
+        {o.entered ? <Text style={styles.opDone}>{o.result === 'Entered' ? '✓ Entered' : o.result}</Text>
+          : !O.entriesOpen ? <Text style={styles.opOff}>Entries closed</Text>
+          : !o.afford ? <Text style={styles.opOff}>Not enough in your bank</Text>
+          : <Btn small kind="pri" title={'Enter · ' + money(o.fee)} loading={busy === 'o' + o.oid} onPress={() => act('o' + o.oid, { action: 'open', oid: o.oid })} />}
+      </View>)}
+    </View>
+    {O.running.map((r, i) => <View key={i} style={[styles.opRun, { borderLeftColor: r.color }]}>
+      <Text style={[styles.opLab, { color: r.color === '#0A1F44' ? C.orange : r.color }]}>{r.stage} level · Open · {r.size} players · {r.left}</Text>
+      <Text style={styles.h3}>{r.name}</Text>
+      {r.my ? <>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Face v={r.my.opp} size={38} />
+          <View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Flag uri={r.my.opp?.flag} /><Text style={styles.p}>{r.my.opp?.name}</Text></View>
+            <Text style={styles.small}>{r.my.round} · bot level {r.my.level} · first to {r.my.firstTo}</Text></View>
+        </View>
+        <Btn kind="pri" title="📷 Upload the end screen" loading={busy === 'm' + r.my.id} onPress={() => shot('m' + r.my.id, { match: r.my.id })} />
+      </> : <Text style={styles.muted}>You are out of this Open. The rest of the bracket is played on.</Text>}
+    </View>)}
+  </Card>;
 }
 
 function Bracket({ T }) {
@@ -408,4 +440,11 @@ const styles = themed(C => ({
   firstLab: { color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: '900', letterSpacing: 1.4, textTransform: 'uppercase' },
   firstName: { color: C.white, fontSize: 18, fontWeight: '900', textTransform: 'uppercase' },
   firstSmall: { color: 'rgba(255,255,255,0.85)', fontSize: 11 },
+  opCard: { flexGrow: 1, flexBasis: '46%', minWidth: 140, borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 12, padding: 10, gap: 4, backgroundColor: C.panel },
+  opLab: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1.2, textTransform: 'uppercase' },
+  opName: { color: C.fg, fontSize: 14, fontWeight: '900', textTransform: 'uppercase' },
+  opNum: { color: C.fg, fontWeight: '900' },
+  opDone: { color: C.ok, fontWeight: '900', textAlign: 'center', paddingVertical: 6 },
+  opOff: { color: C.muted, fontWeight: '700', textAlign: 'center', paddingVertical: 6, fontSize: 12 },
+  opRun: { borderWidth: 1, borderColor: C.line, borderLeftWidth: 5, borderRadius: 12, padding: 10, gap: 6 },
 }));

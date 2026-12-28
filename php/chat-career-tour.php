@@ -4,6 +4,7 @@
 // GET                                                   -> the whole Career Tour for the logged-in player (or {tester:false, canStart})
 // POST {"action":"challenge","vp":12,"first_to":3}       -> {ok, message}   (a Bot Challenge against a virtual player)
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
+// POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
 // POST {"action":"interview","iv":7,"answers":[0,2,1]}   -> {ok, message}   (0 humble, 1 confident, 2 fiery, 3 funny)
 // POST multipart action=shot, match=ID or challenge=ID, screenshot=FILE -> {ok, message, ...}  (the Dartsmind end screen)
 //
@@ -58,6 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'challenge') {
         $err = ddl_cbot_create($pdo, $uid, (int)($in['vp'] ?? 0), (int)($in['first_to'] ?? 3));
         $msg = 'Challenge set! Play the bot in Dartsmind and upload the end screen.';
+    } elseif ($act === 'open' && function_exists('ddl_copen_join')) {
+        $err = ddl_copen_join($pdo, $uid, (int)($in['oid'] ?? 0));
+        $msg = 'You are in! Your first match is waiting. Good luck.';
     } elseif ($act === 'cancel') {
         ddl_cbot_cancel($pdo, $uid, (int)($in['id'] ?? 0)); $msg = 'Challenge withdrawn.';
     } elseif ($act === 'interview' && function_exists('ddl_civ_answer')) {
@@ -137,6 +141,24 @@ function tour_view(PDO $pdo, int $uid): array {
                 'level' => (int)((int)$my['a'] === 0 ? $my['b_lvl'] : $my['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null,
             'rounds' => array_values($RD)];
     }
+    // ---- this week's Opens (extra regional tournaments)
+    $out['opens'] = null;
+    if (function_exists('ddl_copen_list')) {
+        $OM = ddl_copen_mine($pdo, $uid);
+        $out['opens'] = ['entriesOpen' => ddl_copen_open_now(),
+            'list' => array_values(array_map(function ($o) use ($pdo, $ST, $FN, $OM, $out) {
+                $S = $ST[$o['stage']]; $fee = ddl_copen_fee($pdo, $o); $t = $OM[$o['oid']] ?? null;
+                return ['oid' => $o['oid'], 'name' => $o['name'], 'stage' => $S[0], 'variant' => $o['variant'], 'color' => $S[5], 'size' => (int)$S[1], 'bots' => $S[2] . '–' . $S[3],
+                    'fee' => $fee, 'win' => ddl_copen_prizes($o)[0], 'entered' => (bool)$t, 'afford' => $out['bank'] === null || $out['bank'] >= $fee,
+                    'result' => $t ? ($t['status'] === 'open' ? 'Entered' : ($t['finish'] === 'W' ? '🏆 Won' : ($FN[$t['finish']] ?? 'Played'))) : ''];
+            }, ddl_copen_list($pdo, $uid))),
+            'running' => array_map(function ($T) use ($W, $YEAR, $ST) {
+                $m = ddl_ctour_my_match($T); $opp = $m ? (int)((int)$m['a'] === 0 ? $m['b'] : $m['a']) : 0;
+                return ['name' => (string)$T['name'], 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => tv_left((string)$T['deadline']),
+                    'my' => $m ? ['id' => (int)$m['id'], 'round' => ddl_ctour_round_name((int)$m['round'], (int)$T['rounds']), 'firstTo' => (int)$m['first_to'],
+                        'level' => (int)((int)$m['a'] === 0 ? $m['b_lvl'] : $m['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null];
+            }, ddl_copen_running($pdo, $uid))];
+    }
     // ---- the road, Tour Card, tickets, calendar, history
     $STG = ddl_ctour_stage($pdo, $uid);
     $q = $pdo->prepare('SELECT DISTINCT stage FROM ddl_career_tour WHERE player_id = ?'); $q->execute([$uid]); $played = $q->fetchAll(PDO::FETCH_COLUMN);
@@ -148,7 +170,7 @@ function tour_view(PDO $pdo, int $uid): array {
     $MJ = ddl_ctour_majors(); $out['quals'] = array_values(array_map(fn($e) => $MJ[$e] ?? $e, $q->fetchAll(PDO::FETCH_COLUMN)));
     $out['calendar'] = []; foreach (ddl_ctour_calendar() as $w => [$k, $label]) $out['calendar'][] = ['week' => $w, 'label' => $label, 'big' => isset($MJ[$k]), 'now' => $SEASON && $w === $SWEEK];
     $out['history'] = array_map(fn($h) => ['name' => (string)$h['name'], 'stage' => $h['stage'] === 'major' ? 'Major' : ($ST[$h['stage']][0] ?? ''), 'color' => $ST[$h['stage']][5] ?? '#0a1f44',
-        'season' => (int)$h['season'], 'finish' => $FN[$h['finish']] ?? (string)$h['finish'], 'won' => $h['finish'] === 'W', 'prize' => (int)$h['prize']], ddl_ctour_history($pdo, $uid, 15));
+        'season' => (int)$h['season'], 'open' => !empty($h['side']), 'finish' => $FN[$h['finish']] ?? (string)$h['finish'], 'won' => $h['finish'] === 'W', 'prize' => (int)$h['prize']], ddl_ctour_history($pdo, $uid, 15));
 
     // ---- interview
     $out['interview'] = null; $out['interviews'] = []; $out['image'] = null;
@@ -234,6 +256,7 @@ function tour_view(PDO $pdo, int $uid): array {
         'Week 13: the Q-School (64 players, one attempt). The last 8 win a Tour Card for two seasons: the Euro Tour (32 players, £25,000 for the winner).',
         'Three Majors (£100,000) and the Career World Championship (£500,000), 64 players. The top 32 of the Order of Merit go straight in; everyone else plays the qualifier the week before.',
         'Order of Merit: prize money of the Euro Tour, the Majors and the Worlds this season. Top 16 seeded, top 32 play every Major and the Worlds, top 64 keep their Tour Card.',
+        'Opens: every week extra regional tournaments (Café, National and International level, with budget and high-stakes versions). Enter as many as you can pay for, at any level. Prize money and trophies, no XP, no promotion, no Order of Merit money. Entries close on Saturday night.',
         $LIFE ? 'Bank: prize money goes in, every tournament costs an entry fee (Café £' . $F['cafe'] . ', National £' . $F['nat'] . ', International £' . $F['intl'] . ', Q-School £' . number_format($F['qs']) . ', Euro Tour £' . $F['euro'] . ', Major £' . number_format($F['major']) . '). Can\'t pay? You play a cheaper tournament that week.' : '',
         'Bot Challenges: up to ' . $R['daily'] . ' a day against virtual players around your level. A win gives ' . $R['win'] . ' XP.',
         'After big moments The Oche Times asks for an interview: 3 questions, 4 answers each (humble, confident, fiery or funny). +10 XP.',
