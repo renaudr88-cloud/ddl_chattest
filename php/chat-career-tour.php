@@ -138,6 +138,11 @@ function tour_view(PDO $pdo, int $uid): array {
             'color' => $S[5], 'size' => (int)$T['size'], 'status' => (string)$T['status'], 'deadline' => tv_iso($T['deadline']), 'left' => tv_left((string)$T['deadline']),
             'note' => (string)($T['note'] ?? ''), 'fee' => (int)($T['fee'] ?? 0), 'finish' => (string)($T['finish'] ?? ''), 'finishName' => $FN[$T['finish'] ?? ''] ?? '',
             'prize' => (int)$T['prize'], 'prizes' => array_values($S[4]),
+            'travel' => (int)($T['travel'] ?? 0), 'cover' => (int)($T['tcover'] ?? 0), 'trip' => (int)($T['travel'] ?? 0) && function_exists('ddl_clife_travel') ? (function ($x) { return $x['city'] . ', ' . $x['nights'] . ' night' . ($x['nights'] === 1 ? '' : 's'); })(ddl_clife_travel($pdo, $uid, (string)$T['stage'], (string)$T['name'])) : '',
+            'key' => (function () use ($pdo, $T) {
+                if (!function_exists('ddl_ctsp_key') || !($k = ddl_ctsp_key($pdo, (int)$T['id']))) return null;
+                return ['sponsor' => ddl_career_sponsors()[$k['sponsor']][0] ?? 'Your sponsor', 'target' => ddl_ctsp_target_text($k['target']), 'reward' => (int)$k['reward'], 'status' => (string)$k['status']];
+            })(),
             'my' => $my ? ['id' => (int)$my['id'], 'round' => ddl_ctour_round_name((int)$my['round'], $rounds), 'firstTo' => (int)$my['first_to'],
                 'level' => (int)((int)$my['a'] === 0 ? $my['b_lvl'] : $my['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null,
             'rounds' => array_values($RD)];
@@ -147,10 +152,11 @@ function tour_view(PDO $pdo, int $uid): array {
     if (function_exists('ddl_copen_list')) {
         $OM = ddl_copen_mine($pdo, $uid);
         $out['opens'] = ['entriesOpen' => ddl_copen_open_now(),
-            'list' => array_values(array_map(function ($o) use ($pdo, $ST, $FN, $OM, $out) {
+            'list' => array_values(array_map(function ($o) use ($pdo, $ST, $FN, $OM, $out, $uid) {
                 $S = $ST[$o['stage']]; $fee = ddl_copen_fee($pdo, $o); $t = $OM[$o['oid']] ?? null; if ($t) $o['name'] = (string)$t['name'];
+                [$trv, $cov] = function_exists('ddl_clife_net_travel') ? ddl_clife_net_travel($pdo, $uid, $o['stage'], $o['name'], false) : [0, 0];
                 return ['oid' => $o['oid'], 'name' => $o['name'], 'flag' => tv_tflag($o['name']), 'stage' => $S[0], 'variant' => $o['variant'], 'color' => $S[5], 'size' => (int)$S[1], 'bots' => $S[2] . '–' . $S[3],
-                    'fee' => $fee, 'win' => ddl_copen_prizes($o)[0], 'entered' => (bool)$t, 'afford' => $out['bank'] === null || $out['bank'] >= $fee,
+                    'fee' => $fee, 'travel' => $trv, 'sponsorTravel' => $cov > 0, 'win' => ddl_copen_prizes($o)[0], 'entered' => (bool)$t, 'afford' => $out['bank'] === null || $out['bank'] >= $fee + $trv,
                     'result' => $t ? ($t['status'] === 'open' ? 'Entered' : ($t['finish'] === 'W' ? '🏆 Won' : ($FN[$t['finish']] ?? 'Played'))) : ''];
             }, ddl_copen_list($pdo, $uid))),
             'running' => array_map(function ($T) use ($W, $YEAR, $ST) {
@@ -169,7 +175,25 @@ function tour_view(PDO $pdo, int $uid): array {
     $out['ticket'] = ddl_ctour_ticket($pdo, $uid);
     $q = $pdo->prepare("SELECT event FROM ddl_career_tqual WHERE player_id = ? AND season = ? AND used = 0 AND event <> 'qst'"); $q->execute([$uid, $SEASON]);
     $MJ = ddl_ctour_majors(); $out['quals'] = array_values(array_map(fn($e) => $MJ[$e] ?? $e, $q->fetchAll(PDO::FETCH_COLUMN)));
-    $out['calendar'] = []; foreach (ddl_ctour_calendar() as $w => [$k, $label]) $out['calendar'][] = ['week' => $w, 'label' => $label, 'big' => isset($MJ[$k]), 'now' => $SEASON && $w === $SWEEK];
+    $CTON = $SEASON >= 1 && !ddl_ctour_has_card($pdo, $uid, $SEASON) && $STG['stage'] === 'intl' && function_exists('ddl_ctour_ct_weeks');
+    $out['calendar'] = []; foreach (ddl_ctour_calendar() as $w => [$k, $label]) { $ct = $CTON && in_array($w, ddl_ctour_ct_weeks(), true); $out['calendar'][] = ['week' => $w, 'label' => $ct ? 'Challenge Tour' : $label, 'big' => isset($MJ[$k]), 'ct' => $ct, 'now' => $SEASON && $w === $SWEEK]; }
+    // ---- Challenge Tour Order of Merit (players without a Tour Card on the International stage, or who played it this season)
+    $out['ctoom'] = null;
+    if ($SEASON >= 1 && function_exists('ddl_ctour_ct_oom')) {
+        $q = $pdo->prepare("SELECT COUNT(*) FROM ddl_career_tour WHERE player_id = ? AND season = ? AND stage = 'ct'"); $q->execute([$uid, $SEASON]);
+        if ($CTON || (int)$q->fetchColumn()) {
+            $C = ddl_ctour_ct_oom($pdo, $uid); $crow = []; $crank = 0;
+            foreach ($C['rows'] as $o) {
+                if ($o['e'] === 0) $crank = $o['rank'];
+                if ($o['rank'] > 30 && $o['e'] !== 0) continue;
+                $v = $o['e'] === 0 ? null : ($W[$o['e']] ?? null);
+                $crow[] = ['rank' => $o['rank'], 'me' => $o['e'] === 0, 'name' => $o['e'] === 0 ? $P['display'] : (string)($v['name'] ?? '?'), 'nick' => (string)($v['nick'] ?? ''),
+                    'flag' => $o['e'] === 0 ? ddl_cbot_flag(strtolower((string)($P['country'] ?? ''))) : ddl_cbot_flag((string)($v['country'] ?? '')),
+                    'level' => $o['e'] === 0 ? (int)$P['level'] : (int)($v['level'] ?? 0), 'money' => (int)$o['money']];
+            }
+            $out['ctoom'] = ['season' => (int)$C['season'], 'events' => (int)$C['events'], 'of' => (int)$C['of'], 'rank' => $crank, 'rows' => $crow, 'first' => $CTON];
+        }
+    }
     $out['history'] = array_map(fn($h) => ['name' => (string)$h['name'], 'flag' => tv_tflag((string)$h['name']), 'stage' => $h['stage'] === 'major' ? 'Major' : ($ST[$h['stage']][0] ?? ''), 'color' => $ST[$h['stage']][5] ?? '#0a1f44',
         'season' => (int)$h['season'], 'open' => !empty($h['side']), 'finish' => $FN[$h['finish']] ?? (string)$h['finish'], 'won' => $h['finish'] === 'W', 'prize' => (int)$h['prize']], ddl_ctour_history($pdo, $uid, 15));
 
@@ -207,10 +231,11 @@ function tour_view(PDO $pdo, int $uid): array {
     if ($LIFE) {
         $tot = ddl_clife_totals($pdo, $uid);
         $out['bankInfo'] = ['balance' => $out['bank'] = ddl_clife_balance($pdo, $uid), 'won' => (int)$tot['prize'], 'fees' => -(int)$tot['fee'],
+            'travel' => -(int)($tot['travel'] ?? 0), 'sponsor' => (int)($tot['sponsor'] ?? 0),
             'feesTable' => array_values(array_filter(array_map(fn($k, $f) => isset($ST[$k]) ? ['name' => $k === 'major' ? 'Major' : $ST[$k][0], 'color' => $ST[$k][5], 'fee' => $f, 'top' => (int)($ST[$k][4][0] ?? 0)] : null, array_keys(ddl_clife_fees($pdo)), ddl_clife_fees($pdo)))),
             'list' => array_map(fn($l) => ['date' => date('j M Y', strtotime($l['at'])), 'label' => (string)$l['label'], 'amount' => (int)$l['amount']], ddl_clife_ledger($pdo, $uid, 30))];
         $TR = ddl_clife_trophies($pdo, $uid); $BEST = ddl_clife_best($pdo, $uid); $CNT = array_count_values(array_column($TR, 'stage'));
-        $GR = []; $rk = ['worlds' => 0, 'major' => 1, 'qs' => 2, 'euro' => 3, 'qual' => 4, 'intl' => 5, 'nat' => 6, 'cafe' => 7];
+        $GR = []; $rk = ['worlds' => 0, 'major' => 1, 'qs' => 2, 'euro' => 3, 'qual' => 4, 'ct' => 5, 'intl' => 6, 'nat' => 7, 'cafe' => 8];
         foreach ($TR as $t) { $k = $t['stage'] . '|' . $t['name']; $GR[$k] = $GR[$k] ?? ['t' => $t, 'n' => 0, 's' => []]; $GR[$k]['n']++; $GR[$k]['s'][] = (int)$t['season'] ? 'S' . (int)$t['season'] : 'Pre'; }
         uasort($GR, fn($a, $b) => [$rk[$a['t']['stage']] ?? 9, -$a['n']] <=> [$rk[$b['t']['stage']] ?? 9, -$b['n']]);
         $out['trophies'] = ['count' => count($TR), 'big' => (int)($CNT['major'] ?? 0) + (int)($CNT['worlds'] ?? 0),
@@ -257,8 +282,11 @@ function tour_view(PDO $pdo, int $uid): array {
         'Week 13: the Q-School (64 players, one attempt). The last 8 win a Tour Card for two seasons: the Euro Tour (32 players, £25,000 for the winner).',
         'Three Majors (£100,000) and the Career World Championship (£500,000), 64 players. The top 32 of the Order of Merit go straight in; everyone else plays the qualifier the week before.',
         'Order of Merit: prize money of the Euro Tour, the Majors and the Worlds this season. Top 16 seeded, top 32 play every Major and the Worlds, top 64 keep their Tour Card.',
+        'Challenge Tour: on the International stage without a Tour Card you play 5 Challenge Tour events a season (weeks 1, 2, 5, 8 and 11). Its own Order of Merit: the top 2 win a Tour Card at the end of the season, the #1 after the last event plays the Worlds.',
+        $LIFE ? 'Travel & hotel: from the International stage tournaments also cost travel and hotel nights. Cheap in your own country, more elsewhere in Europe, most from outside Europe. Can\'t pay entry + travel? You are not entered and play a cheaper tournament.' : '',
+        'Your sponsor: a Delighted sponsor pays all your travel, a Happy one half (all of it for their key events). Bed & Board Hotels pays your hotel, Bullrun Airlines your trip. Key events (every Major, the Worlds, the Q-School and now and then another one) have a target: reach it for a cash bonus and a happier sponsor.',
         'Opens: every week extra regional tournaments (Café, National and International level, with budget and high-stakes versions). Enter as many as you can pay for, at any level. Prize money and trophies, no XP, no promotion, no Order of Merit money. Entries close on Saturday night.',
-        $LIFE ? 'Bank: prize money goes in, every tournament costs an entry fee (Café £' . $F['cafe'] . ', National £' . $F['nat'] . ', International £' . $F['intl'] . ', Q-School £' . number_format($F['qs']) . ', Euro Tour £' . $F['euro'] . ', Major £' . number_format($F['major']) . '). Can\'t pay? You play a cheaper tournament that week.' : '',
+        $LIFE ? 'Bank: prize money goes in, every tournament costs an entry fee (Café £' . $F['cafe'] . ', National £' . $F['nat'] . ', International £' . $F['intl'] . ', Challenge Tour £' . $F['ct'] . ', Q-School £' . number_format($F['qs']) . ', Euro Tour £' . $F['euro'] . ', Major £' . number_format($F['major']) . '). Can\'t pay? You play a cheaper tournament that week.' : '',
         'Bot Challenges: up to ' . $R['daily'] . ' a day against virtual players around your level. A win gives ' . $R['win'] . ' XP.',
         'After big moments The Oche Times asks for an interview: 3 questions, 4 answers each (humble, confident, fiery or funny). +10 XP.',
         $LIFE ? 'Every new season the virtual players get a year older: young players improve, veterans slow down, some retire and new talents join.' : '',

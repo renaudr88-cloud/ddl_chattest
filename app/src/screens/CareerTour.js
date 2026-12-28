@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { chat, useChat } from '../chat';
 import { Btn, RoomPicker, toast, showError, s as ui } from '../components';
 import { C, themed } from '../theme';
+const CT = '#DB2777';   // Challenge Tour pink
 
 const money = n => '£' + Number(n || 0).toLocaleString('en-GB');
 const when = iso => { try { return new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
@@ -122,7 +123,15 @@ function Tournament({ t, act, shot, busy, go }) {
           : <Text style={styles.heroSmall}>{T.finishName}{T.prize ? ' · ' + money(T.prize) : ' · no prize money'} · the next tournament starts on Monday</Text>}
         {!!T.note && <Text style={styles.note}>{T.note}</Text>}
         <Text style={styles.heroSmall}>Winner {money(T.prizes[0])}{T.prizes[1] ? ' · runner-up ' + money(T.prizes[1]) : ''}</Text>
+        {T.travel > 0 && <Text style={styles.heroSmall}>Travel & hotel {money(T.travel)}{T.trip ? ' · ' + T.trip : ''}{T.cover ? ' · your sponsor pays ' + money(T.cover) : ''} · you pay {money(T.fee + T.travel - T.cover)}</Text>}
       </View>
+      {T.key && <View style={[styles.keyBox, T.key.status === 'met' && styles.keyMet, (T.key.status === 'missed' || T.key.status === 'noshow') && styles.keyOff]}>
+        <Text style={{ fontSize: 22 }}>{{ open: '⭐', met: '✅', missed: '➖', noshow: '😠' }[T.key.status] || '⭐'}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.p}><Text style={{ fontWeight: '900' }}>Key event for {T.key.sponsor}</Text> · target: {T.key.target}</Text>
+          <Text style={styles.small}>{T.key.status === 'open' ? 'Reach it for a ' + money(T.key.reward) + ' bonus and +25 XP, and a happier sponsor.' : T.key.status === 'met' ? 'Target reached: ' + money(T.key.reward) + ' bonus paid into your bank.' : T.key.status === 'noshow' ? 'Not played: your sponsor is not happy.' : 'Target missed this time.'}</Text>
+        </View>
+      </View>}
       {T.my && <Card title={'Your next match · ' + T.my.round} color={C.orange}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Face v={T.my.opp} size={52} />
@@ -150,11 +159,12 @@ function Tournament({ t, act, shot, busy, go }) {
         {t.quals.map(q => <Pill key={q} text={'✅ Qualified: ' + q} color={C.ok} />)}
       </View>
       {t.oom.rank > 0 && <TouchableOpacity onPress={() => go('oom')}><Text style={styles.link}>Order of Merit: #{t.oom.rank} →</Text></TouchableOpacity>}
+      {t.ctoom && t.ctoom.rank > 0 && <TouchableOpacity onPress={() => go('oom')}><Text style={[styles.link, { color: CT }]}>Challenge Tour: #{t.ctoom.rank} (top 2 = Tour Card) →</Text></TouchableOpacity>}
     </Card>
     {t.season > 0 && <Card title={'Season ' + t.season}>
       {t.calendar.map(c => <View key={c.week} style={[styles.row, c.now && styles.rowOn]}>
         <Text style={[styles.small, { width: 64 }]}>Week {c.week}</Text>
-        <Text style={[styles.p, { flex: 1 }, c.big && { fontWeight: '900' }]}>{c.big ? '🏆 ' : ''}{c.label}</Text>
+        <Text style={[styles.p, { flex: 1 }, c.big && { fontWeight: '900' }, c.ct && { color: CT, fontWeight: '800' }]}>{c.big ? '🏆 ' : ''}{c.label}</Text>
         {c.now && <Text style={styles.nowTag}>NOW</Text>}
       </View>)}
     </Card>}
@@ -184,10 +194,11 @@ function Opens({ O, act, shot, busy }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Flag uri={o.flag} h={10} /><Text style={[styles.opName, { flexShrink: 1 }]} numberOfLines={4}>{o.name}</Text></View>
         <Text style={styles.small}>{o.size} players · bot {o.bots}</Text>
         <Text style={styles.small}>Entry <Text style={styles.opNum}>{money(o.fee)}</Text> · Winner <Text style={styles.opNum}>{money(o.win)}</Text></Text>
+        {o.travel > 0 ? <Text style={styles.small}>+ {money(o.travel)} travel & hotel</Text> : o.sponsorTravel ? <Text style={styles.small}>Travel paid by your sponsor</Text> : null}
         {o.entered ? <Text style={styles.opDone}>{o.result === 'Entered' ? '✓ Entered' : o.result}</Text>
           : !O.entriesOpen ? <Text style={styles.opOff}>Entries closed</Text>
           : !o.afford ? <Text style={styles.opOff}>Not enough in your bank</Text>
-          : <Btn small kind="pri" title={'Enter · ' + money(o.fee)} loading={busy === 'o' + o.oid} onPress={() => act('o' + o.oid, { action: 'open', oid: o.oid })} />}
+          : <Btn small kind="pri" title={'Enter · ' + money(o.fee + (o.travel || 0))} loading={busy === 'o' + o.oid} onPress={() => act('o' + o.oid, { action: 'open', oid: o.oid })} />}
       </View>)}
     </View>
     {O.running.map((r, i) => <View key={i} style={[styles.opRun, { borderLeftColor: r.color }]}>
@@ -242,7 +253,29 @@ function Interview({ iv, act, busy }) {
 }
 
 /* ------------------------------------------------------------------ Order of Merit */
+function CtOom({ D }) {
+  return <Card title={'Challenge Tour · event ' + D.events + ' of ' + D.of} color={CT} right={D.rank ? <Text style={styles.big}>#{D.rank}</Text> : null}>
+    <Text style={styles.small}>For players without a Tour Card: prize money from the 5 Challenge Tour events of the season. The top 2 at the end of the season win a Tour Card; the #1 after the last event also plays the Worlds.</Text>
+    {D.rows.map((r, i) => <View key={r.rank + '-' + i}>
+      {i > 0 && D.rows[i - 1].rank < r.rank - 1 && <Text style={styles.gap}>…</Text>}
+      <View style={[styles.row, r.me && styles.rowOn]}>
+        <Text style={[styles.rk, r.me && { color: C.orange }]}>{r.rank}</Text>
+        <Flag uri={r.flag} />
+        <View style={{ flex: 1 }}><Text style={[styles.p, r.me && { fontWeight: '900' }]} numberOfLines={1}>{r.name}</Text>{!!r.nick && <Text style={styles.small} numberOfLines={1}>“{r.nick}” · level {r.level}</Text>}</View>
+        <Text style={[styles.p, { fontWeight: '800' }]}>{money(r.money)}</Text>
+      </View>
+      {r.rank === 2 && <Text style={[styles.line, { color: CT }]}>— 🎫 Tour Card · top 2 —</Text>}
+    </View>)}
+  </Card>;
+}
 function Oom({ t }) {
+  return <>
+    {t.ctoom && t.ctoom.first && <CtOom D={t.ctoom} />}
+    <MainOom t={t} />
+    {t.ctoom && !t.ctoom.first && <CtOom D={t.ctoom} />}
+  </>;
+}
+function MainOom({ t }) {
   const O = t.oom, lines = O.lines || {};
   return <Card title={(O.season ? 'Career season ' + O.season : 'Pre-season') + ' · week ' + O.weeks} right={O.rank ? <Text style={styles.big}>#{O.rank}</Text> : null}>
     <Text style={styles.small}>Prize money from the tour this season: the Euro Tour, the Majors and the Worlds. Top 16 are seeded in the Majors, top 32 play every Major and the Worlds, top 64 keep their Tour Card.{!O.cardNow ? ' You need a Tour Card to earn Order of Merit money.' : ''}</Text>
@@ -264,8 +297,8 @@ function Bank({ t }) {
   const B = t.bankInfo;
   return <>
     <Card title="Your career bank" color={C.ok} right={<Text style={styles.big}>{money(B.balance)}</Text>}>
-      <Text style={styles.p}>Prize money won: <Text style={{ fontWeight: '900' }}>{money(B.won)}</Text> · entry fees paid: <Text style={{ fontWeight: '900' }}>{money(B.fees)}</Text></Text>
-      <Text style={styles.small}>Every tournament costs an entry fee, the Café too. The Order of Merit counts the prize money you won, so paying fees never costs you places. Can't pay? You play a cheaper tournament that week. Completely broke? The DDL Starter Fund pays your Café entry.</Text>
+      <Text style={styles.p}>Prize money won: <Text style={{ fontWeight: '900' }}>{money(B.won)}</Text> · entry fees paid: <Text style={{ fontWeight: '900' }}>{money(B.fees)}</Text>{B.travel ? <> · travel & hotel: <Text style={{ fontWeight: '900' }}>{money(B.travel)}</Text></> : null}{B.sponsor ? <> · from your sponsor: <Text style={{ fontWeight: '900', color: C.ok }}>{money(B.sponsor)}</Text></> : null}</Text>
+      <Text style={styles.small}>Every tournament costs an entry fee, the Café too. From the International stage you also pay travel & hotel: cheap in your own country, more elsewhere in Europe, most from outside Europe. A happy sponsor pays part or all of it. The Order of Merit counts the prize money you won, so paying never costs you places. Can't pay entry + travel? You are not entered and play a cheaper tournament that week. Completely broke? The DDL Starter Fund pays your Café entry.</Text>
     </Card>
     <Card title="Entry fees">
       <View style={styles.wrap}>{B.feesTable.map(f => <View key={f.name} style={[styles.feeBox, { borderTopColor: f.color }]}>
@@ -429,6 +462,9 @@ const styles = themed(C => ({
   rk: { width: 30, color: C.muted, fontWeight: '900', fontSize: 14 },
   gap: { color: C.muted, textAlign: 'center' },
   line: { color: C.orange, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center', textTransform: 'uppercase', paddingVertical: 4 },
+  keyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#C99A06', backgroundColor: 'rgba(255,176,32,0.12)', borderRadius: 12, padding: 12, marginBottom: 12 },
+  keyMet: { borderColor: '#1F8A57', backgroundColor: 'rgba(31,138,87,0.16)' },
+  keyOff: { borderColor: C.line, backgroundColor: C.panel },
   feeBox: { flexGrow: 1, minWidth: 96, borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 10, padding: 8, gap: 2, backgroundColor: C.panel },
   cabinet: { backgroundColor: '#0E1D3D', borderRadius: 16, padding: 14, gap: 12, borderWidth: 3, borderColor: '#3A2414', borderBottomWidth: 12 },
   cup: { width: '30%', alignItems: 'center', paddingVertical: 6, position: 'relative' },
