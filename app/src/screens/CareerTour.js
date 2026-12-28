@@ -116,7 +116,7 @@ function Tournament({ t, act, shot, busy, go }) {
     {!T ? <Card title="This week"><Text style={styles.muted}>Your first tournament starts on Monday.</Text></Card> : <>
       <View style={[styles.tourHead, { borderLeftColor: T.color }]}>
         <Kicker text={T.stageName + ' · ' + T.size + ' players'} color={T.color === '#0A1F44' ? C.orange : T.color} />
-        <Text style={styles.tourName}>{T.name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Flag uri={T.flag} h={16} /><Text style={[styles.tourName, { flexShrink: 1 }]}>{T.name}</Text></View>
         {T.status === 'open'
           ? <Text style={styles.heroSmall}>{T.left} · deadline {when(T.deadline)}{T.fee ? ' · entry fee ' + money(T.fee) : ''}</Text>
           : <Text style={styles.heroSmall}>{T.finishName}{T.prize ? ' · ' + money(T.prize) : ' · no prize money'} · the next tournament starts on Monday</Text>}
@@ -167,7 +167,7 @@ function Tournament({ t, act, shot, busy, go }) {
     {t.history.length > 0 && <Card title="Your tournaments">
       {t.history.map((h, i) => <View key={i} style={styles.row}>
         <View style={[styles.dot, { backgroundColor: h.color }]} />
-        <View style={{ flex: 1 }}><Text style={styles.p} numberOfLines={1}>{h.won ? '🏆 ' : ''}{h.name}</Text><Text style={styles.small}>{h.stage}{h.open ? ' · Open' : ''} · {h.season ? 'season ' + h.season : 'pre-season'}</Text></View>
+        <View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Flag uri={h.flag} h={10} /><Text style={[styles.p, { flexShrink: 1 }]} numberOfLines={1}>{h.won ? '🏆 ' : ''}{h.name}</Text></View><Text style={styles.small}>{h.stage}{h.open ? ' · Open' : ''} · {h.season ? 'season ' + h.season : 'pre-season'}</Text></View>
         <View style={{ alignItems: 'flex-end' }}><Text style={[styles.p, { fontWeight: '800' }]}>{h.finish}</Text><Text style={styles.small}>{h.prize ? money(h.prize) : '–'}</Text></View>
       </View>)}
     </Card>}
@@ -181,7 +181,7 @@ function Opens({ O, act, shot, busy }) {
     <View style={styles.wrap}>
       {O.list.map(o => <View key={o.oid} style={[styles.opCard, { borderTopColor: o.color }, o.entered && { borderColor: o.color }]}>
         <Text style={[styles.opLab, { color: o.color === '#0A1F44' ? C.orange : o.color }]}>{o.stage}{o.variant === 'high' ? ' · High stakes' : o.variant === 'budget' ? ' · Budget' : ' level'}</Text>
-        <Text style={styles.opName} numberOfLines={4}>{o.name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Flag uri={o.flag} h={10} /><Text style={[styles.opName, { flexShrink: 1 }]} numberOfLines={4}>{o.name}</Text></View>
         <Text style={styles.small}>{o.size} players · bot {o.bots}</Text>
         <Text style={styles.small}>Entry <Text style={styles.opNum}>{money(o.fee)}</Text> · Winner <Text style={styles.opNum}>{money(o.win)}</Text></Text>
         {o.entered ? <Text style={styles.opDone}>{o.result === 'Entered' ? '✓ Entered' : o.result}</Text>
@@ -192,7 +192,7 @@ function Opens({ O, act, shot, busy }) {
     </View>
     {O.running.map((r, i) => <View key={i} style={[styles.opRun, { borderLeftColor: r.color }]}>
       <Text style={[styles.opLab, { color: r.color === '#0A1F44' ? C.orange : r.color }]}>{r.stage} level · Open · {r.size} players · {r.left}</Text>
-      <Text style={styles.h3}>{r.name}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Flag uri={r.flag} /><Text style={[styles.h3, { flexShrink: 1 }]}>{r.name}</Text></View>
       {r.my ? <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Face v={r.my.opp} size={38} />

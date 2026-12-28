@@ -101,6 +101,7 @@ function tv_ent(int $e, array $W, array $P): array {
     return $v ? ['me' => false, 'name' => (string)$v['name'], 'short' => mb_substr((string)$v['first_name'], 0, 1) . '. ' . $v['last_name'], 'flag' => ddl_cbot_flag((string)$v['country'])]
               : ['me' => false, 'name' => '?', 'flag' => ''];
 }
+function tv_tflag(string $name): string { return function_exists('ddl_ctour_name_cc') ? ddl_cbot_flag(ddl_ctour_name_cc($name)) : ''; }
 function tv_names(PDO $pdo, array $ids): array { return function_exists('ddl_clife_names') ? ddl_clife_names($pdo, $ids) : []; }
 
 function tour_view(PDO $pdo, int $uid): array {
@@ -133,7 +134,7 @@ function tour_view(PDO $pdo, int $uid): array {
         }
         ksort($RD);
         $opp = $my ? (int)((int)$my['a'] === 0 ? $my['b'] : $my['a']) : 0;
-        $out['tour'] = ['id' => (int)$T['id'], 'name' => (string)$T['name'], 'stage' => (string)$T['stage'], 'stageName' => $T['stage'] === 'major' ? 'Major' : $S[0],
+        $out['tour'] = ['id' => (int)$T['id'], 'name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => (string)$T['stage'], 'stageName' => $T['stage'] === 'major' ? 'Major' : $S[0],
             'color' => $S[5], 'size' => (int)$T['size'], 'status' => (string)$T['status'], 'deadline' => tv_iso($T['deadline']), 'left' => tv_left((string)$T['deadline']),
             'note' => (string)($T['note'] ?? ''), 'fee' => (int)($T['fee'] ?? 0), 'finish' => (string)($T['finish'] ?? ''), 'finishName' => $FN[$T['finish'] ?? ''] ?? '',
             'prize' => (int)$T['prize'], 'prizes' => array_values($S[4]),
@@ -147,14 +148,14 @@ function tour_view(PDO $pdo, int $uid): array {
         $OM = ddl_copen_mine($pdo, $uid);
         $out['opens'] = ['entriesOpen' => ddl_copen_open_now(),
             'list' => array_values(array_map(function ($o) use ($pdo, $ST, $FN, $OM, $out) {
-                $S = $ST[$o['stage']]; $fee = ddl_copen_fee($pdo, $o); $t = $OM[$o['oid']] ?? null;
-                return ['oid' => $o['oid'], 'name' => $o['name'], 'stage' => $S[0], 'variant' => $o['variant'], 'color' => $S[5], 'size' => (int)$S[1], 'bots' => $S[2] . '–' . $S[3],
+                $S = $ST[$o['stage']]; $fee = ddl_copen_fee($pdo, $o); $t = $OM[$o['oid']] ?? null; if ($t) $o['name'] = (string)$t['name'];
+                return ['oid' => $o['oid'], 'name' => $o['name'], 'flag' => tv_tflag($o['name']), 'stage' => $S[0], 'variant' => $o['variant'], 'color' => $S[5], 'size' => (int)$S[1], 'bots' => $S[2] . '–' . $S[3],
                     'fee' => $fee, 'win' => ddl_copen_prizes($o)[0], 'entered' => (bool)$t, 'afford' => $out['bank'] === null || $out['bank'] >= $fee,
                     'result' => $t ? ($t['status'] === 'open' ? 'Entered' : ($t['finish'] === 'W' ? '🏆 Won' : ($FN[$t['finish']] ?? 'Played'))) : ''];
             }, ddl_copen_list($pdo, $uid))),
             'running' => array_map(function ($T) use ($W, $YEAR, $ST) {
                 $m = ddl_ctour_my_match($T); $opp = $m ? (int)((int)$m['a'] === 0 ? $m['b'] : $m['a']) : 0;
-                return ['name' => (string)$T['name'], 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => tv_left((string)$T['deadline']),
+                return ['name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => tv_left((string)$T['deadline']),
                     'my' => $m ? ['id' => (int)$m['id'], 'round' => ddl_ctour_round_name((int)$m['round'], (int)$T['rounds']), 'firstTo' => (int)$m['first_to'],
                         'level' => (int)((int)$m['a'] === 0 ? $m['b_lvl'] : $m['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null];
             }, ddl_copen_running($pdo, $uid))];
@@ -169,7 +170,7 @@ function tour_view(PDO $pdo, int $uid): array {
     $q = $pdo->prepare("SELECT event FROM ddl_career_tqual WHERE player_id = ? AND season = ? AND used = 0 AND event <> 'qst'"); $q->execute([$uid, $SEASON]);
     $MJ = ddl_ctour_majors(); $out['quals'] = array_values(array_map(fn($e) => $MJ[$e] ?? $e, $q->fetchAll(PDO::FETCH_COLUMN)));
     $out['calendar'] = []; foreach (ddl_ctour_calendar() as $w => [$k, $label]) $out['calendar'][] = ['week' => $w, 'label' => $label, 'big' => isset($MJ[$k]), 'now' => $SEASON && $w === $SWEEK];
-    $out['history'] = array_map(fn($h) => ['name' => (string)$h['name'], 'stage' => $h['stage'] === 'major' ? 'Major' : ($ST[$h['stage']][0] ?? ''), 'color' => $ST[$h['stage']][5] ?? '#0a1f44',
+    $out['history'] = array_map(fn($h) => ['name' => (string)$h['name'], 'flag' => tv_tflag((string)$h['name']), 'stage' => $h['stage'] === 'major' ? 'Major' : ($ST[$h['stage']][0] ?? ''), 'color' => $ST[$h['stage']][5] ?? '#0a1f44',
         'season' => (int)$h['season'], 'open' => !empty($h['side']), 'finish' => $FN[$h['finish']] ?? (string)$h['finish'], 'won' => $h['finish'] === 'W', 'prize' => (int)$h['prize']], ddl_ctour_history($pdo, $uid, 15));
 
     // ---- interview
