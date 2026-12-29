@@ -5,6 +5,7 @@
 // POST {"action":"challenge","vp":12,"first_to":3}       -> {ok, message}   (a Bot Challenge against a virtual player)
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
 // POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
+// POST {"action":"sponsor","id":12,"answer":"yes|no|end"} -> {ok, message}  (sign / decline an offer, end a small contract)
 // POST {"action":"nextweek"}                           -> {ok, message}   (own pace: move on to the next career week)
 // POST {"action":"interview","iv":7,"answers":[0,2,1]}   -> {ok, message}   (0 humble, 1 confident, 2 fiery, 3 funny)
 // POST multipart action=shot, match=ID or challenge=ID, screenshot=FILE -> {ok, message, ...}  (the Dartsmind end screen)
@@ -57,7 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in = json_decode(file_get_contents('php://input'), true) ?: [];
     $act = (string)($in['action'] ?? ''); $err = ''; $msg = '';
-    if ($act === 'nextweek' && function_exists('ddl_ctour_next_week')) {
+    if ($act === 'sponsor' && function_exists('ddl_ctsp_answer')) {
+        $ans = (string)($in['answer'] ?? ''); $sid = (int)($in['id'] ?? 0);
+        $err = $ans === 'end' ? ddl_ctsp_end($pdo, $uid, $sid) : ddl_ctsp_answer($pdo, $uid, $sid, $ans === 'yes');
+        $msg = $ans === 'yes' ? 'Contract signed! Their name is on your shirt now.' : ($ans === 'end' ? 'Contract ended.' : 'Offer declined.');
+    } elseif ($act === 'nextweek' && function_exists('ddl_ctour_next_week')) {
         $err = ddl_ctour_next_week($pdo, $uid); $msg = 'On to the next week! Your new tournament is drawn.';
     } elseif ($act === 'challenge') {
         $err = ddl_cbot_create($pdo, $uid, (int)($in['vp'] ?? 0), (int)($in['first_to'] ?? 3));
@@ -149,6 +154,18 @@ function tour_view(PDO $pdo, int $uid): array {
     $out['record'] = [$won, $lost];
     $why = function_exists('ddl_ctour_next_block') ? ddl_ctour_next_block($pdo, $uid) : 'n/a';
     $out['next'] = ['can' => $why === '', 'why' => $why];
+    if (function_exists('ddl_ctsp_list')) {   // sponsor ladder
+        $TI = ddl_ctsp_tiers();
+        $sp = function (array $c, bool $offer) use ($pdo, $TI) {
+            $g = ddl_ctsp_goal_progress($pdo, $c);
+            return ['id' => (int)$c['id'], 'name' => $c['name'], 'kind' => $c['kind'], 'city' => $c['city'], 'who' => $c['who'], 'tier' => (int)$c['tier'], 'tierName' => $TI[(int)$c['tier']][0],
+                    'color' => $TI[(int)$c['tier']][1], 'slot' => $c['slot'], 'week' => (int)$c['pay_week'], 'sign' => (int)$c['pay_sign'], 'bonus' => (int)$c['bonus'], 'earned' => (int)$c['earned'],
+                    'weeks' => (int)$c['weeks'], 'goal' => ddl_ctsp_goal_text($c), 'progress' => $offer ? null : ($c['goal'] === 'oom' ? (isset($g[2]) && $g[2] < 999 ? 'now #' . (int)$g[2] : 'not ranked yet') : min($g[0], $g[1]) . ' of ' . $g[1]),
+                    'mood' => (int)$c['mood'], 'moodName' => ddl_ctsp_mood_label((int)$c['mood']), 'until' => (int)$c['season_to'], 'validUntil' => $offer && $c['offered'] ? date('j M', strtotime($c['offered'] . ' +14 days')) : null];
+        };
+        $out['sponsors'] = ['max' => ddl_ctsp_max_tier($pdo, $uid), 'tiers' => array_values(array_map(fn($t) => ['name' => $t[0], 'color' => $t[1]], $TI)),
+            'active' => array_map(fn($c) => $sp($c, false), ddl_ctsp_list($pdo, $uid)), 'offers' => array_map(fn($c) => $sp($c, true), ddl_ctsp_list($pdo, $uid, 'offer'))];
+    }
 
     // ---- this week's tournament
     $T = ddl_ctour_current($pdo, $uid);
@@ -181,7 +198,7 @@ function tour_view(PDO $pdo, int $uid): array {
             })(),
             'key' => (function () use ($pdo, $T) {
                 if (!function_exists('ddl_ctsp_key') || !($k = ddl_ctsp_key($pdo, (int)$T['id']))) return null;
-                return ['sponsor' => ddl_career_sponsors()[$k['sponsor']][0] ?? 'Your sponsor', 'target' => ddl_ctsp_target_text($k['target']), 'reward' => (int)$k['reward'], 'status' => (string)$k['status']];
+                return ['sponsor' => $k['name'] ?? 'Your sponsor', 'target' => ddl_ctsp_target_text($k['target']), 'reward' => (int)$k['reward'], 'status' => (string)$k['status']];
             })(),
             'my' => $my ? ['id' => (int)$my['id'], 'round' => ddl_ctour_round_name((int)$my['round'], $rounds), 'firstTo' => (int)$my['first_to'],
                 'level' => (int)((int)$my['a'] === 0 ? $my['b_lvl'] : $my['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null,

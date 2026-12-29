@@ -53,7 +53,7 @@ export default function CareerTour() {
   const parts = [
     ['tour', 'Tournament', t.tour?.my ? 1 : 0],
     ['oom', 'Order of Merit'],
-    ...(t.bankInfo ? [['bank', 'Bank'], ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
+    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
     ['play', 'Bot Challenges', t.bots.open.length],
     ['players', 'Players'],
     ['how', 'How it works'],
@@ -64,6 +64,7 @@ export default function CareerTour() {
     {part === 'tour' && <Tournament t={t} act={act} shot={shot} busy={busy} go={setPart} />}
     {part === 'oom' && <Oom t={t} />}
     {part === 'bank' && <Bank t={t} />}
+    {part === 'sponsors' && t.sponsors && <Sponsors S={t.sponsors} act={act} busy={busy} />}
     {part === 'trophies' && <Trophies t={t} />}
     {part === 'hof' && <Hof t={t} />}
     {part === 'play' && <Bots t={t} act={act} shot={shot} busy={busy} />}
@@ -335,6 +336,48 @@ function Bank({ t }) {
   </>;
 }
 
+/* ------------------------------------------------------------------ Sponsors (the sponsor ladder) */
+const LADDER = ['Cafés, chip shops, garages from your town', 'Breweries, car dealers, building firms', 'Hotel chains, an airline, energy drinks', 'Darts, sportswear, cars, watches'];
+const NEED = ['Everyone', 'From the International stage', 'With a Tour Card', 'Tour Card + top 16 or a big title'];
+function SponsorCard({ c, offer, act, busy }) {
+  return <View style={[styles.spCard, { borderTopColor: c.color }, offer && { backgroundColor: 'rgba(255,122,0,0.08)' }]}>
+    <Kicker text={c.tierName + ' · ' + (c.slot === 'small' ? 'small' : 'main')} color={c.color} />
+    <Text style={styles.h3}>{c.name}</Text>
+    <Text style={styles.small}>{c.kind}{c.city ? ' · ' + c.city : ''} · contact: {c.who}</Text>
+    <View style={[styles.wrap, { marginVertical: 8 }]}>
+      <Stat big={money(c.week)} small="per tournament" />
+      {!!c.sign && <Stat big={money(c.sign)} small={offer ? 'when you sign' : 'signing fee'} />}
+      <Stat big={money(c.bonus)} small="season bonus" />
+      {!offer && <Stat big={money(c.earned)} small={c.weeks + ' weeks'} />}
+    </View>
+    <Text style={styles.p}>Goal: {c.goal}{c.progress ? ' · ' + c.progress : ''}</Text>
+    {!offer && <>
+      <View style={styles.moodBar}><View style={{ width: c.mood + '%', height: '100%', backgroundColor: c.mood >= 60 ? C.ok : c.mood >= 40 ? '#CA8A04' : C.bad }} /></View>
+      <Text style={styles.small}>{c.moodName} ({c.mood}/100) · until the end of career season {c.until}</Text>
+    </>}
+    {offer ? <View style={[styles.wrap, { marginTop: 10 }]}>
+      <Btn kind="pri" title="Sign the contract" loading={busy === 'sp' + c.id} onPress={() => act('sp' + c.id, { action: 'sponsor', id: c.id, answer: 'yes' })} />
+      <Btn title="No thanks" loading={busy === 'spn' + c.id} onPress={() => act('spn' + c.id, { action: 'sponsor', id: c.id, answer: 'no' })} />
+      {!!c.validUntil && <Text style={styles.small}>Valid until {c.validUntil} (career date)</Text>}
+    </View> : c.slot === 'small' && <Btn title="End contract" loading={busy === 'spe' + c.id} onPress={() => act('spe' + c.id, { action: 'sponsor', id: c.id, answer: 'end' })} />}
+  </View>;
+}
+function Sponsors({ S, act, busy }) {
+  return <>
+    <Card title="Your sponsors">
+      <Text style={styles.p}>Start with the chip shop around the corner, end with a big brand on your chest. One main sponsor and up to two small ones. They pay for every tournament you finish, a bonus for their season goal, and the bigger ones pay your travel. Unhappy sponsors leave.</Text>
+      <View style={[styles.wrap, { marginTop: 10 }]}>{S.tiers.map((x, i) => <View key={x.name} style={[styles.feeBox, { borderTopColor: x.color, opacity: i < S.max ? 1 : 0.45 }]}>
+        <Text style={[styles.small, { color: x.color, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase' }]}>{x.name}</Text>
+        <Text style={styles.p}>{LADDER[i]}</Text><Text style={styles.small}>{NEED[i]}</Text>
+      </View>)}</View>
+    </Card>
+    {S.offers.length > 0 && <Card title={'Offers (' + S.offers.length + ')'} color={C.orange}>{S.offers.map(c => <SponsorCard key={c.id} c={c} offer act={act} busy={busy} />)}</Card>}
+    <Card title="Your contracts">
+      {S.active.length ? S.active.map(c => <SponsorCard key={c.id} c={c} act={act} busy={busy} />) : <Text style={styles.muted}>No sponsor yet. Play your tournaments: the first offers come soon.</Text>}
+    </Card>
+  </>;
+}
+
 /* ------------------------------------------------------------------ Trophies & Hall of Fame */
 function Trophies({ t }) {
   const T = t.trophies;
@@ -545,6 +588,8 @@ const styles = themed(C => ({
   keyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#C99A06', backgroundColor: 'rgba(255,176,32,0.12)', borderRadius: 12, padding: 12, marginBottom: 12 },
   keyMet: { borderColor: '#1F8A57', backgroundColor: 'rgba(31,138,87,0.16)' },
   keyOff: { borderColor: C.line, backgroundColor: C.panel },
+  spCard: { borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 12, padding: 12, marginBottom: 12 },
+  moodBar: { height: 8, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden', marginTop: 8, marginBottom: 4 },
   feeBox: { flexGrow: 1, minWidth: 96, borderWidth: 1, borderColor: C.line, borderTopWidth: 4, borderRadius: 10, padding: 8, gap: 2, backgroundColor: C.panel },
   cabinet: { backgroundColor: '#0E1D3D', borderRadius: 16, padding: 14, gap: 12, borderWidth: 3, borderColor: '#3A2414', borderBottomWidth: 12 },
   cup: { width: '30%', alignItems: 'center', paddingVertical: 6, position: 'relative' },
