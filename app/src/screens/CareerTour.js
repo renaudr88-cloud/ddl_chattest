@@ -125,6 +125,18 @@ function Tournament({ t, act, shot, busy, go }) {
         <Text style={styles.heroSmall}>Winner {money(T.prizes[0])}{T.prizes[1] ? ' · runner-up ' + money(T.prizes[1]) : ''}</Text>
         {T.travel > 0 && <Text style={styles.heroSmall}>Travel & hotel {money(T.travel)}{T.trip ? ' · ' + T.trip : ''}{T.cover ? ' · your sponsor pays ' + money(T.cover) : ''} · you pay {money(T.fee + T.travel - T.cover)}</Text>}
       </View>
+      {T.hotels && <Card title="Your hotel" right={null}>
+        {T.hotels.list.map(h => <View key={h.tier} style={[styles.hotel, h.on && styles.hotelOn]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hotelType}>{h.type}</Text>
+            <Text style={[styles.p, { fontWeight: '800' }]}>{h.name}</Text>
+            <Text style={styles.small}>{money(h.price)} · {h.nights} night{h.nights === 1 ? '' : 's'}{h.extra ? ' · ' + h.extra : ''}</Text>
+          </View>
+          {h.on ? <Text style={[styles.small, { color: C.orange, fontWeight: '800' }]}>✓ Booked</Text>
+            : T.hotels.canChange ? <Btn small title="Book" loading={busy === 'h' + h.tier} onPress={() => act('h' + h.tier, { action: 'hotel', tid: T.id, tier: h.tier })} /> : null}
+        </View>)}
+        {!T.hotels.canChange && T.status === 'open' && <Text style={styles.small}>The hotel can be changed until your first match is uploaded.</Text>}
+      </Card>}
       {T.key && <View style={[styles.keyBox, T.key.status === 'met' && styles.keyMet, (T.key.status === 'missed' || T.key.status === 'noshow') && styles.keyOff]}>
         <Text style={{ fontSize: 22 }}>{{ open: '⭐', met: '✅', missed: '➖', noshow: '😠' }[T.key.status] || '⭐'}</Text>
         <View style={{ flex: 1 }}>
@@ -462,6 +474,9 @@ const styles = themed(C => ({
   rk: { width: 30, color: C.muted, fontWeight: '900', fontSize: 14 },
   gap: { color: C.muted, textAlign: 'center' },
   line: { color: C.orange, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center', textTransform: 'uppercase', paddingVertical: 4 },
+  hotel: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 12, marginBottom: 8 },
+  hotelOn: { borderColor: C.orange, backgroundColor: 'rgba(255,122,0,0.10)' },
+  hotelType: { color: C.orange, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' },
   keyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#C99A06', backgroundColor: 'rgba(255,176,32,0.12)', borderRadius: 12, padding: 12, marginBottom: 12 },
   keyMet: { borderColor: '#1F8A57', backgroundColor: 'rgba(31,138,87,0.16)' },
   keyOff: { borderColor: C.line, backgroundColor: C.panel },
