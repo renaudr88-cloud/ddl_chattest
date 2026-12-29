@@ -86,6 +86,7 @@ function Card({ title, color, right, children, style }) {
 }
 const Flag = ({ uri, h = 12 }) => uri ? <Image source={{ uri }} style={{ width: h * 1.5, height: h, borderRadius: 2 }} accessibilityIgnoresInvertColors /> : null;
 function Face({ v, size = 44 }) {
+  if (v?.photo) return <Image source={{ uri: v.photo }} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: v.color || C.orange }} />;
   return <View style={[styles.face, { width: size, height: size, borderRadius: size / 2, borderColor: v?.color || C.orange }]}>
     <Text style={{ color: C.white, fontWeight: '900', fontSize: size * 0.36 }}>{v?.initials || '?'}</Text>
   </View>;
@@ -459,6 +460,9 @@ function Profile({ id, t, act, busy, back }) {
         </View>
       </View>
       <Text style={styles.p}>{p.bio}</Text>
+      {!!p.shirt && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', width: 30, height: 20, borderRadius: 4, overflow: 'hidden' }}><View style={{ flex: 3, backgroundColor: p.shirtA }} /><View style={{ flex: 2, backgroundColor: p.shirtB }} /></View>
+        <Text style={[styles.small, { flex: 1 }]}>Shirt: {p.shirt}</Text></View>}
       <View style={styles.wrap}>{stats.map(([b, l]) => <View key={l} style={[styles.vpStat, { borderTopColor: p.color }]}><Text style={styles.big}>{b}</Text><Text style={styles.small}>{l}</Text></View>)}</View>
       {canChallenge && <View style={{ flexDirection: 'row', gap: 8 }}>
         <Btn small kind="pri" title="Challenge · FT3" loading={busy === 'n3' + p.id} onPress={() => act('n3' + p.id, { action: 'challenge', vp: p.id, first_to: 3 })} />

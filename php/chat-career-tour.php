@@ -86,7 +86,7 @@ if (isset($_GET['vp']) && function_exists('ddl_cvp_profile')) {
         'initials' => (function ($v) { $ln = preg_split('/\s+/', trim((string)$v['last_name'])); return mb_strtoupper(mb_substr((string)$v['first_name'], 0, 1) . mb_substr((string)end($ln), 0, 1)); })($v), 'nick' => (string)$v['nick'], 'flag' => ddl_cbot_flag((string)$v['country']),
         'country' => $VP['country'], 'age' => $VP['age'], 'type' => $VP['type'], 'arc' => $VP['arc'], 'tier' => $VP['tier'][0], 'tierRange' => $VP['tier'][1] . '–' . $VP['tier'][2], 'color' => $VP['tier'][3],
         'level' => (int)$v['now'], 'form' => $v['now'] <=> $v['level'], 'avg' => (float)$v['avg'], 'retired' => (int)($v['retired'] ?? 0), 'debut' => (int)($v['debut'] ?? 0),
-        'bio' => $VP['bio'], 'oom' => $VP['oom'], 'oomMoney' => $VP['oomMoney'], 'ct' => $VP['ct'], 'ctMoney' => $VP['ctMoney'],
+        'bio' => $VP['bio'], 'shirt' => $VP['shirt']['text'], 'shirtA' => $VP['shirt']['main'][1], 'shirtB' => $VP['shirt']['second'][1], 'photo' => tv_photo((int)$v['id']), 'oom' => $VP['oom'], 'oomMoney' => $VP['oomMoney'], 'ct' => $VP['ct'], 'ctMoney' => $VP['ctMoney'],
         'titles' => array_map(fn($t) => ['name' => $t['name'], 'flag' => tv_tflag($t['name']), 'season' => $t['season']], array_slice($VP['titles'], 0, 8)), 'titleCount' => count($VP['titles']),
         'titlesByStage' => array_map(fn($k, $n) => ['name' => $k === 'major' ? 'Major' : ($ST[$k][0] ?? $k), 'n' => $n, 'color' => $ST[$k][5] ?? '#0a1f44'], array_keys($VP['titlesByStage']), $VP['titlesByStage']),
         'recent' => array_map(fn($t) => ['name' => $t['name'], 'flag' => tv_tflag($t['name']), 'season' => $t['season'], 'stage' => $ST[$t['stage']][0] ?? '', 'color' => $t['color'], 'label' => $t['label'], 'won' => $t['finish'] === 'W'], $VP['recent']),
@@ -114,7 +114,12 @@ function tv_vp(?array $v, int $year = 0): ?array {
         'initials' => mb_strtoupper(mb_substr((string)$v['first_name'], 0, 1) . mb_substr((string)end($ln), 0, 1)), 'color' => $T[3], 'tier' => $T[0],
         'level' => (int)($v['now'] ?? $v['level'] ?? 0), 'persona' => ddl_cbot_personas()[$v['persona']] ?? '',
         'age' => $year && (int)$v['born'] ? $year - (int)$v['born'] : null, 'rookie' => (int)($v['debut'] ?? 0), 'retired' => (int)($v['retired'] ?? 0),
-        'played' => (int)($v['played'] ?? 0), 'won' => (int)($v['won'] ?? 0), 'lost' => (int)($v['lost'] ?? 0)];
+        'played' => (int)($v['played'] ?? 0), 'won' => (int)($v['won'] ?? 0), 'lost' => (int)($v['lost'] ?? 0), 'photo' => tv_photo((int)$v['id'])];
+}
+/* Full address of a profile photo in career-faces/, or null */
+function tv_photo(int $id): ?string {
+    $p = function_exists('ddl_cvp_photo') ? ddl_cvp_photo($id) : ''; if ($p === '') return null;
+    return 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) . '/' . $p;
 }
 function tv_ent(int $e, array $W, array $P): array {
     if ($e === 0) return ['me' => true, 'name' => $P['display'] ?? 'You', 'flag' => ddl_cbot_flag(strtolower((string)($P['country'] ?? '')))];
