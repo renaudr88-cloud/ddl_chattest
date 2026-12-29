@@ -461,7 +461,7 @@ function Profile({ id, t, act, busy, back }) {
       </View>
       <Text style={styles.p}>{p.bio}</Text>
       {!!p.shirt && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flexDirection: 'row', width: 30, height: 20, borderRadius: 4, overflow: 'hidden' }}><View style={{ flex: 3, backgroundColor: p.shirtA }} /><View style={{ flex: 2, backgroundColor: p.shirtB }} /></View>
+        {p.shirtImg ? <Image source={{ uri: p.shirtImg }} style={{ width: 64, height: 64 }} /> : <View style={{ flexDirection: 'row', width: 30, height: 20, borderRadius: 4, overflow: 'hidden' }}><View style={{ flex: 3, backgroundColor: p.shirtA }} /><View style={{ flex: 2, backgroundColor: p.shirtB }} /></View>}
         <Text style={[styles.small, { flex: 1 }]}>Shirt: {p.shirt}</Text></View>}
       <View style={styles.wrap}>{stats.map(([b, l]) => <View key={l} style={[styles.vpStat, { borderTopColor: p.color }]}><Text style={styles.big}>{b}</Text><Text style={styles.small}>{l}</Text></View>)}</View>
       {canChallenge && <View style={{ flexDirection: 'row', gap: 8 }}>
