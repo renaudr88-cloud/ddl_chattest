@@ -463,6 +463,10 @@ function Profile({ id, t, act, busy, back }) {
       {!!p.shirt && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {p.shirtImg ? <Image source={{ uri: p.shirtImg }} style={{ width: 64, height: 64 }} /> : <View style={{ flexDirection: 'row', width: 30, height: 20, borderRadius: 4, overflow: 'hidden' }}><View style={{ flex: 3, backgroundColor: p.shirtA }} /><View style={{ flex: 2, backgroundColor: p.shirtB }} /></View>}
         <Text style={[styles.small, { flex: 1 }]}>Shirt: {p.shirt}</Text></View>}
+      {!!p.facts && <View style={[styles.wrap, { borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 12 }]}>
+        {[['Born', p.facts.birthday], ['Hometown', p.facts.hometown], ['Throws', p.facts.hand], ['Darts', p.facts.darts], ['Height', p.facts.height], ['Playing since', p.facts.since], ['Favourite double', p.facts.double], ['Day job', p.facts.job]].map(([l, x]) =>
+          <View key={l} style={{ width: '46%' }}><Text style={[styles.small, { letterSpacing: 1.2, textTransform: 'uppercase' }]}>{l}</Text><Text style={[styles.p, { fontWeight: '800' }]}>{x}</Text></View>)}
+      </View>}
       <View style={styles.wrap}>{stats.map(([b, l]) => <View key={l} style={[styles.vpStat, { borderTopColor: p.color }]}><Text style={styles.big}>{b}</Text><Text style={styles.small}>{l}</Text></View>)}</View>
       {canChallenge && <View style={{ flexDirection: 'row', gap: 8 }}>
         <Btn small kind="pri" title="Challenge · FT3" loading={busy === 'n3' + p.id} onPress={() => act('n3' + p.id, { action: 'challenge', vp: p.id, first_to: 3 })} />
