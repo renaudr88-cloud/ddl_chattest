@@ -116,13 +116,13 @@ function TourHero({ t, loading, onRefresh }) {
 function Tournament({ t, act, shot, busy, go }) {
   const T = t.tour;
   return <>
-    {!T ? <Card title="This week"><Text style={styles.muted}>Your first tournament starts on Monday.</Text></Card> : <>
+    {!T ? <Card title="This week"><Text style={styles.muted}>Your first tournament is being drawn. Pull down to refresh.</Text></Card> : <>
       <View style={[styles.tourHead, { borderLeftColor: T.color }]}>
         <Kicker text={T.stageName + ' · ' + T.size + ' players'} color={T.color === '#0A1F44' ? C.orange : T.color} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Flag uri={T.flag} h={16} /><Text style={[styles.tourName, { flexShrink: 1 }]}>{T.name}</Text></View>
         {T.status === 'open'
-          ? <Text style={styles.heroSmall}>{T.left} · deadline {when(T.deadline)}{T.fee ? ' · entry fee ' + money(T.fee) : ''}</Text>
-          : <Text style={styles.heroSmall}>{T.finishName}{T.prize ? ' · ' + money(T.prize) : ' · no prize money'} · the next tournament starts on Monday</Text>}
+          ? <Text style={styles.heroSmall}>Your pace · no deadline{T.fee ? ' · entry fee ' + money(T.fee) : ''}</Text>
+          : <Text style={styles.heroSmall}>{T.finishName}{T.prize ? ' · ' + money(T.prize) : ' · no prize money'}</Text>}
         {!!T.note && <Text style={styles.note}>{T.note}</Text>}
         <Text style={styles.heroSmall}>Winner {money(T.prizes[0])}{T.prizes[1] ? ' · runner-up ' + money(T.prizes[1]) : ''}</Text>
         {T.travel > 0 && <Text style={styles.heroSmall}>Travel & hotel {money(T.travel)}{T.trip ? ' · ' + T.trip : ''}{T.cover ? ' · your sponsor pays ' + money(T.cover) : ''} · you pay {money(T.fee + T.travel - T.cover)}</Text>}
@@ -155,11 +155,17 @@ function Tournament({ t, act, shot, busy, go }) {
           </View>
         </View>
         <View style={styles.stats}>
-          <Stat big={T.my.level} small="Bot level" /><Stat big={T.my.firstTo} small="First to legs" /><Stat big={T.left.replace(' left', '')} small="to play" />
+          <Stat big={T.my.level} small="Bot level" /><Stat big={T.my.firstTo} small="First to legs" /><Stat big={T.my.round} small="Round" />
         </View>
-        <Text style={styles.p}>In Dartsmind: play the <Text style={{ fontWeight: '900' }}>bot at level {T.my.level}</Text>, 501, <Text style={{ fontWeight: '900' }}>first to {T.my.firstTo} legs</Text>, and upload the match statistics screen. Not played by the deadline = walkover for {T.my.opp?.name?.split(' ')[0]}.</Text>
+        <Text style={styles.p}>In Dartsmind: play the <Text style={{ fontWeight: '900' }}>bot at level {T.my.level}</Text>, 501, <Text style={{ fontWeight: '900' }}>first to {T.my.firstTo} legs</Text>, and upload the match statistics screen. No deadline: play when you are ready.</Text>
         <Btn kind="pri" title="📷 Upload the end screen" loading={busy === 'm' + T.my.id} onPress={() => shot('m' + T.my.id, { match: T.my.id })} />
       </Card>}
+      {!T.my && t.next && (t.next.can
+        ? <Card title="Ready for more?" color={C.orange}>
+            <Text style={styles.p}>{T.status === 'open' ? 'You are out of this tournament.' : 'This tournament is over.'} Go on at your own pace: your next tournament is drawn right away.</Text>
+            <Btn kind="pri" title="Next week →" loading={busy === 'next'} onPress={() => act('next', { action: 'nextweek' })} />
+          </Card>
+        : !!t.next.why && <Text style={[styles.small, { marginVertical: 8 }]}>{t.next.why}</Text>)}
       {t.interview && <Interview iv={t.interview} act={act} busy={busy} />}
       <Bracket T={T} />
     </>}
@@ -201,7 +207,7 @@ function Tournament({ t, act, shot, busy, go }) {
 /* Extra Open tournaments of this week: enter as many as you can pay for */
 function Opens({ O, act, shot, busy }) {
   return <Card title="Extra tournaments · Opens">
-    <Text style={styles.small}>Enter as many Opens as you can pay for, at any level, on your own risk. Prize money for your bank and a trophy for your cabinet; no XP, no promotion, no Order of Merit money. {O.entriesOpen ? 'Entries close on Saturday night.' : 'Entries are closed for this week. New Opens on Monday.'}</Text>
+    <Text style={styles.small}>Enter as many Opens as you can pay for, at any level, on your own risk. Prize money for your bank and a trophy for your cabinet; no XP, no promotion, no Order of Merit money. Entries stay open until you go to the next week.</Text>
     <View style={styles.wrap}>
       {O.list.map(o => <View key={o.oid} style={[styles.opCard, { borderTopColor: o.color }, o.entered && { borderColor: o.color }]}>
         <Text style={[styles.opLab, { color: o.color === '#0A1F44' ? C.orange : o.color }]}>{o.stage}{o.variant === 'high' ? ' · High stakes' : o.variant === 'budget' ? ' · Budget' : ' level'}</Text>

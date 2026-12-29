@@ -5,6 +5,7 @@
 // POST {"action":"challenge","vp":12,"first_to":3}       -> {ok, message}   (a Bot Challenge against a virtual player)
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
 // POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
+// POST {"action":"nextweek"}                           -> {ok, message}   (own pace: move on to the next career week)
 // POST {"action":"interview","iv":7,"answers":[0,2,1]}   -> {ok, message}   (0 humble, 1 confident, 2 fiery, 3 funny)
 // POST multipart action=shot, match=ID or challenge=ID, screenshot=FILE -> {ok, message, ...}  (the Dartsmind end screen)
 //
@@ -56,7 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in = json_decode(file_get_contents('php://input'), true) ?: [];
     $act = (string)($in['action'] ?? ''); $err = ''; $msg = '';
-    if ($act === 'challenge') {
+    if ($act === 'nextweek' && function_exists('ddl_ctour_next_week')) {
+        $err = ddl_ctour_next_week($pdo, $uid); $msg = 'On to the next week! Your new tournament is drawn.';
+    } elseif ($act === 'challenge') {
         $err = ddl_cbot_create($pdo, $uid, (int)($in['vp'] ?? 0), (int)($in['first_to'] ?? 3));
         $msg = 'Challenge set! Play the bot in Dartsmind and upload the end screen.';
     } elseif ($act === 'open' && function_exists('ddl_copen_join')) {
@@ -131,7 +134,8 @@ function tv_tflag(string $name): string { return function_exists('ddl_ctour_name
 function tv_names(PDO $pdo, array $ids): array { return function_exists('ddl_clife_names') ? ddl_clife_names($pdo, $ids) : []; }
 
 function tour_view(PDO $pdo, int $uid): array {
-    $now = ddl_career_now(); $today = $now->format('Y-m-d');
+    if (function_exists('ddl_ctour_use')) ddl_ctour_use($pdo, $uid);
+    $now = function_exists('ddl_ctour_now') ? ddl_ctour_now() : ddl_career_now(); $today = $now->format('Y-m-d');
     $ST = ddl_ctour_stages(); $FN = ddl_ctour_finish_names(); $R = ddl_cbot_rules($pdo);
     $P = ddl_cbot_player($pdo, $uid) ?: ['display' => 'You', 'level' => 8, 'country' => ''];
     $W = ddl_cbot_world($pdo, $uid); $A = ddl_cbot_active($W);
@@ -143,6 +147,8 @@ function tour_view(PDO $pdo, int $uid): array {
         'today' => ddl_cbot_today($pdo, $uid), 'daily' => (int)$R['daily'], 'worldSize' => count($A), 'bank' => $LIFE ? ddl_clife_balance($pdo, $uid) : null];
     $won = 0; $lost = 0; foreach ($W as $v) { $won += $v['won']; $lost += $v['lost']; }
     $out['record'] = [$won, $lost];
+    $why = function_exists('ddl_ctour_next_block') ? ddl_ctour_next_block($pdo, $uid) : 'n/a';
+    $out['next'] = ['can' => $why === '', 'why' => $why];
 
     // ---- this week's tournament
     $T = ddl_ctour_current($pdo, $uid);
@@ -161,7 +167,7 @@ function tour_view(PDO $pdo, int $uid): array {
         ksort($RD);
         $opp = $my ? (int)((int)$my['a'] === 0 ? $my['b'] : $my['a']) : 0;
         $out['tour'] = ['id' => (int)$T['id'], 'name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => (string)$T['stage'], 'stageName' => $T['stage'] === 'major' ? 'Major' : $S[0],
-            'color' => $S[5], 'size' => (int)$T['size'], 'status' => (string)$T['status'], 'deadline' => tv_iso($T['deadline']), 'left' => tv_left((string)$T['deadline']),
+            'color' => $S[5], 'size' => (int)$T['size'], 'status' => (string)$T['status'], 'deadline' => null, 'left' => 'Your pace',
             'note' => (string)($T['note'] ?? ''), 'fee' => (int)($T['fee'] ?? 0), 'finish' => (string)($T['finish'] ?? ''), 'finishName' => $FN[$T['finish'] ?? ''] ?? '',
             'prize' => (int)$T['prize'], 'prizes' => array_values($S[4]),
             'travel' => (int)($T['travel'] ?? 0), 'cover' => (int)($T['tcover'] ?? 0), 'trip' => (int)($T['travel'] ?? 0) && function_exists('ddl_clife_travel') ? (function ($x) { return $x['city'] . ', ' . $x['nights'] . ' night' . ($x['nights'] === 1 ? '' : 's'); })(ddl_clife_travel($pdo, $uid, (string)$T['stage'], (string)$T['name'])) : '',
@@ -195,7 +201,7 @@ function tour_view(PDO $pdo, int $uid): array {
             }, ddl_copen_list($pdo, $uid))),
             'running' => array_map(function ($T) use ($W, $YEAR, $ST) {
                 $m = ddl_ctour_my_match($T); $opp = $m ? (int)((int)$m['a'] === 0 ? $m['b'] : $m['a']) : 0;
-                return ['name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => tv_left((string)$T['deadline']),
+                return ['name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => 'until you go to the next week',
                     'my' => $m ? ['id' => (int)$m['id'], 'round' => ddl_ctour_round_name((int)$m['round'], (int)$T['rounds']), 'firstTo' => (int)$m['first_to'],
                         'level' => (int)((int)$m['a'] === 0 ? $m['b_lvl'] : $m['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null];
             }, ddl_copen_running($pdo, $uid))];
@@ -311,8 +317,8 @@ function tour_view(PDO $pdo, int $uid): array {
     // ---- how it works (short)
     $F = $LIFE ? ddl_clife_fees($pdo) : [];
     $out['how'] = array_values(array_filter([
-        'Every Monday a new tournament for your stage: Café (8 players) → National (16) → International (32). Reach the final and you move up.',
-        'Every match is played against the Dartsmind bot at your opponent\'s level. Play it, then upload the match statistics screen. Not played by the deadline = walkover.',
+        'Your own pace: every career week a tournament for your stage: Café (8 players) → National (16) → International (32). Reach the final and you move up. No deadline: when your tournament is over, tap Next week. After week 13 a new season starts.',
+        'Every match is played against the Dartsmind bot at your opponent\'s level. Play it, then upload the match statistics screen.',
         'Week 13: the Q-School (64 players, one attempt). The last 8 win a Tour Card for two seasons: the Euro Tour (32 players, £25,000 for the winner).',
         'Three Majors (£100,000) and the Career World Championship (£500,000), 64 players. The top 32 of the Order of Merit go straight in; everyone else plays the qualifier the week before.',
         'Order of Merit: prize money of the Euro Tour, the Players Championships, the Majors and the Worlds this season. Top 16 seeded, top 32 play every Major and the Worlds, top 64 keep their Tour Card.',
@@ -321,7 +327,7 @@ function tour_view(PDO $pdo, int $uid): array {
         $LIFE ? 'Hotels: pick a budget hostel (half price), a standard hotel or the players\' hotel (more expensive, +10 XP for every match you win there). You can change it until your first match of that tournament is uploaded.' : '',
         'Players Championship: with a Tour Card you play a Players Championship in the weeks without a Euro Tour event, Major or qualifier for you. Its prize money counts for the Order of Merit.',
         'Your sponsor: a Delighted sponsor pays all your travel, a Happy one half (all of it for their key events). Bed & Board Hotels pays your hotel, Bullrun Airlines your trip. Key events (every Major, the Worlds, the Q-School and now and then another one) have a target: reach it for a cash bonus and a happier sponsor.',
-        'Opens: every week extra regional tournaments (Café, National and International level, with budget and high-stakes versions). Enter as many as you can pay for, at any level. Prize money and trophies, no XP, no promotion, no Order of Merit money. Entries close on Saturday night.',
+        'Opens: every week extra regional tournaments (Café, National and International level, with budget and high-stakes versions). Enter as many as you can pay for, at any level. Prize money and trophies, no XP, no promotion, no Order of Merit money. Entries stay open until you go to the next week.',
         $LIFE ? 'Bank: prize money goes in, every tournament costs an entry fee (Café £' . $F['cafe'] . ', National £' . $F['nat'] . ', International £' . $F['intl'] . ', Challenge Tour £' . $F['ct'] . ', Q-School £' . number_format($F['qs']) . ', Euro Tour £' . $F['euro'] . ', Players Championship £' . $F['pc'] . ', Major £' . number_format($F['major']) . '). Can\'t pay? You play a cheaper tournament that week.' : '',
         'Bot Challenges: up to ' . $R['daily'] . ' a day against virtual players around your level. A win gives ' . $R['win'] . ' XP.',
         'After big moments The Oche Times asks for an interview: 3 questions, 4 answers each (humble, confident, fiery or funny). +10 XP.',
