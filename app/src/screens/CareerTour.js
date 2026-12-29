@@ -17,6 +17,7 @@ export default function CareerTour() {
   const st = useChat();
   const t = st.tour?.tester ? st.tour : null;
   const [part, setPart] = useState('tour');
+  const [vpId, setVpId] = useState(null);   // the virtual player whose profile is open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -66,7 +67,7 @@ export default function CareerTour() {
     {part === 'trophies' && <Trophies t={t} />}
     {part === 'hof' && <Hof t={t} />}
     {part === 'play' && <Bots t={t} act={act} shot={shot} busy={busy} />}
-    {part === 'players' && <Players t={t} />}
+    {part === 'players' && (vpId ? <Profile id={vpId} t={t} act={act} busy={busy} back={() => setVpId(null)} /> : <Players t={t} openVp={setVpId} />)}
     {part === 'how' && <How t={t} />}
   </View>;
 }
@@ -412,26 +413,75 @@ function Bots({ t, act, shot, busy }) {
 }
 
 /* ------------------------------------------------------------------ Players & How it works */
-function Players({ t }) {
+function Players({ t, openVp }) {
   const [open, setOpen] = useState(null);
   const P = t.players;
   return <>
     {P.tiers.map(tr => <Card key={tr.name} title={`${tr.name} · level ${tr.range} · ${tr.list.length}`} color={tr.color}>
-      {(open === tr.name ? tr.list : tr.list.slice(0, 6)).map(v => <View key={v.id} style={styles.row}>
+      {(open === tr.name ? tr.list : tr.list.slice(0, 6)).map(v => <TouchableOpacity key={v.id} style={styles.row} onPress={() => openVp(v.id)}>
         <Face v={v} size={34} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Flag uri={v.flag} h={10} /><Text style={styles.p} numberOfLines={1}>{v.name}</Text></View>
           <Text style={styles.small} numberOfLines={1}>“{v.nick}”{v.age ? ' · ' + v.age + ' yrs' : ''}{v.rookie ? ' · New talent S' + v.rookie : ''}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}><Text style={[styles.p, { fontWeight: '900' }]}>{v.level}</Text><Text style={styles.small}>{v.played ? `${v.won}–${v.lost}` : '–'}</Text></View>
-      </View>)}
+      </TouchableOpacity>)}
       {tr.list.length > 6 && <TouchableOpacity onPress={() => setOpen(open === tr.name ? null : tr.name)}><Text style={styles.link}>{open === tr.name ? 'Show less' : `Show all ${tr.list.length}`}</Text></TouchableOpacity>}
     </Card>)}
     {P.retired.length > 0 && <Card title={`Retired · ${P.retired.length}`} color={C.muted}>
-      {(open === 'ret' ? P.retired : P.retired.slice(0, 6)).map(v => <View key={v.id} style={styles.row}>
-        <Flag uri={v.flag} h={10} /><Text style={[styles.p, { flex: 1 }]} numberOfLines={1}>{v.name}</Text><Text style={styles.small}>season {v.retired}</Text></View>)}
+      {(open === 'ret' ? P.retired : P.retired.slice(0, 6)).map(v => <TouchableOpacity key={v.id} style={styles.row} onPress={() => openVp(v.id)}>
+        <Flag uri={v.flag} h={10} /><Text style={[styles.p, { flex: 1 }]} numberOfLines={1}>{v.name}</Text><Text style={styles.small}>season {v.retired}</Text></TouchableOpacity>)}
       {P.retired.length > 6 && <TouchableOpacity onPress={() => setOpen(open === 'ret' ? null : 'ret')}><Text style={styles.link}>{open === 'ret' ? 'Show less' : `Show all ${P.retired.length}`}</Text></TouchableOpacity>}
     </Card>}
+  </>;
+}
+const lite = c => (String(c).toUpperCase() === '#0A1F44' ? '#9DB2D8' : c);   // the navy of the Worlds is too dark on the dark app
+function Profile({ id, t, act, busy, back }) {
+  const [p, setP] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { setP(null); setErr(null); chat.request('tour.vp', { vp: id }).then(setP).catch(e => setErr(e.message)); }, [id]);
+  const backLink = <TouchableOpacity onPress={back}><Text style={styles.link}>← All players</Text></TouchableOpacity>;
+  if (err) return <Card title="Player">{backLink}<Text style={styles.p}>{err}</Text></Card>;
+  if (!p) return <ActivityIndicator color={C.orange} style={{ marginTop: 20 }} />;
+  const me = t.me, R = t.bots?.rules;
+  const canChallenge = !p.retired && me && R && Math.abs(p.level - me.level) <= R.range;
+  const stats = [[p.level + (p.form > 0 ? ' ▲' : p.form < 0 ? ' ▼' : ''), 'Level this month'], [String(p.avg), '≈ Average'], [p.oom ? '#' + p.oom : '–', 'Order of Merit'],
+    ...(p.ct ? [['#' + p.ct, 'Challenge Tour']] : []), [String(p.titleCount), 'Titles in your world'], [p.h2h.w + '–' + p.h2h.l, 'You against him']];
+  return <>
+    <Card title={p.tier + ' · bot ' + p.tierRange} color={p.color}>
+      {backLink}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <Face v={p} size={64} />
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Flag uri={p.flag} /><Text style={styles.h3}>{p.name}</Text></View>
+          <Text style={[styles.p, { color: p.color, fontStyle: 'italic', fontWeight: '800' }]}>“{p.nick}”</Text>
+          <Text style={styles.small}>{p.country}{p.age ? ' · ' + p.age + ' years' : ''} · {p.type} · {p.arc}{p.retired ? ' · retired in season ' + p.retired : p.debut ? ' · new talent S' + p.debut : ''}</Text>
+        </View>
+      </View>
+      <Text style={styles.p}>{p.bio}</Text>
+      <View style={styles.wrap}>{stats.map(([b, l]) => <View key={l} style={[styles.vpStat, { borderTopColor: p.color }]}><Text style={styles.big}>{b}</Text><Text style={styles.small}>{l}</Text></View>)}</View>
+      {canChallenge && <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn small kind="pri" title="Challenge · FT3" loading={busy === 'n3' + p.id} onPress={() => act('n3' + p.id, { action: 'challenge', vp: p.id, first_to: 3 })} />
+        <Btn small title="FT5" loading={busy === 'n5' + p.id} onPress={() => act('n5' + p.id, { action: 'challenge', vp: p.id, first_to: 5 })} />
+      </View>}
+    </Card>
+    <Card title={'You against ' + p.first}>
+      {p.h2h.list.length === 0 ? <Text style={styles.muted}>You have never played him.</Text> : p.h2h.list.map((m, i) => <View key={i} style={styles.row}>
+        <Text style={[styles.p, { flex: 1 }]} numberOfLines={2}>{m.what}</Text>
+        <Text style={[styles.small, { fontWeight: '900', color: m.won ? C.ok : C.bad }]}>{m.won ? 'WON' : 'LOST'} {m.score}</Text></View>)}
+    </Card>
+    <Card title="Trophies in your world">
+      {p.titles.length === 0 ? <Text style={styles.muted}>No titles yet.</Text> : <>
+        <View style={styles.wrap}>{p.titlesByStage.map(s => <Text key={s.name} style={[styles.small, { color: lite(s.color), fontWeight: '900' }]}>{s.n}× {s.name.toUpperCase()}</Text>)}</View>
+        {p.titles.map((x, i) => <View key={i} style={styles.row}><Text style={{ fontSize: 16 }}>🏆</Text><Flag uri={x.flag} h={10} /><Text style={[styles.p, { flex: 1 }]} numberOfLines={1}>{x.name}</Text><Text style={styles.small}>S{x.season}</Text></View>)}
+      </>}
+    </Card>
+    <Card title="Latest tournaments in your world">
+      {p.recent.length === 0 ? <Text style={styles.muted}>Not in any of your tournaments yet.</Text> : p.recent.map((x, i) => <View key={i} style={styles.row}>
+        <Flag uri={x.flag} h={10} />
+        <View style={{ flex: 1 }}><Text style={styles.p} numberOfLines={1}>{x.name}</Text><Text style={[styles.small, { color: lite(x.color), fontWeight: '800' }]}>{x.stage.toUpperCase()} · S{x.season}</Text></View>
+        <Text style={[styles.p, { fontWeight: '900' }]}>{x.won ? '🏆 ' : ''}{x.label}</Text></View>)}
+    </Card>
   </>;
 }
 function How({ t }) {
@@ -474,6 +524,7 @@ const styles = themed(C => ({
   rk: { width: 30, color: C.muted, fontWeight: '900', fontSize: 14 },
   gap: { color: C.muted, textAlign: 'center' },
   line: { color: C.orange, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center', textTransform: 'uppercase', paddingVertical: 4 },
+  vpStat: { minWidth: 96, flexGrow: 1, borderTopWidth: 3, backgroundColor: C.panel, borderRadius: 10, padding: 10 },
   hotel: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 12, marginBottom: 8 },
   hotelOn: { borderColor: C.orange, backgroundColor: 'rgba(255,122,0,0.10)' },
   hotelType: { color: C.orange, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' },

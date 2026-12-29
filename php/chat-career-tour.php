@@ -76,6 +76,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     chat_json(200, ['ok' => true, 'message' => $msg]);
 }
 
+/* ============================== GET ?vp=ID: the profile of a virtual player ============================== */
+if (isset($_GET['vp']) && function_exists('ddl_cvp_profile')) {
+    $VP = ddl_cvp_profile($pdo, $uid, (int)$_GET['vp']);
+    if (!$VP) chat_json(404, ['error' => 'Player not found.']);
+    $v = $VP['v']; $ST = ddl_ctour_stages();
+    chat_json(200, ['vp' => [
+        'id' => (int)$v['id'], 'name' => (string)$v['name'], 'first' => (string)$v['first_name'],
+        'initials' => (function ($v) { $ln = preg_split('/\s+/', trim((string)$v['last_name'])); return mb_strtoupper(mb_substr((string)$v['first_name'], 0, 1) . mb_substr((string)end($ln), 0, 1)); })($v), 'nick' => (string)$v['nick'], 'flag' => ddl_cbot_flag((string)$v['country']),
+        'country' => $VP['country'], 'age' => $VP['age'], 'type' => $VP['type'], 'arc' => $VP['arc'], 'tier' => $VP['tier'][0], 'tierRange' => $VP['tier'][1] . '–' . $VP['tier'][2], 'color' => $VP['tier'][3],
+        'level' => (int)$v['now'], 'form' => $v['now'] <=> $v['level'], 'avg' => (float)$v['avg'], 'retired' => (int)($v['retired'] ?? 0), 'debut' => (int)($v['debut'] ?? 0),
+        'bio' => $VP['bio'], 'oom' => $VP['oom'], 'oomMoney' => $VP['oomMoney'], 'ct' => $VP['ct'], 'ctMoney' => $VP['ctMoney'],
+        'titles' => array_map(fn($t) => ['name' => $t['name'], 'flag' => tv_tflag($t['name']), 'season' => $t['season']], array_slice($VP['titles'], 0, 8)), 'titleCount' => count($VP['titles']),
+        'titlesByStage' => array_map(fn($k, $n) => ['name' => $k === 'major' ? 'Major' : ($ST[$k][0] ?? $k), 'n' => $n, 'color' => $ST[$k][5] ?? '#0a1f44'], array_keys($VP['titlesByStage']), $VP['titlesByStage']),
+        'recent' => array_map(fn($t) => ['name' => $t['name'], 'flag' => tv_tflag($t['name']), 'season' => $t['season'], 'stage' => $ST[$t['stage']][0] ?? '', 'color' => $t['color'], 'label' => $t['label'], 'won' => $t['finish'] === 'W'], $VP['recent']),
+        'h2h' => ['w' => $VP['h2h']['w'], 'l' => $VP['h2h']['l'], 'list' => $VP['h2h']['list']],
+    ]]);
+}
+
 /* ============================== GET: the whole Career Tour ============================== */
 ddl_cbot_tick($pdo, $uid); ddl_ctour_tick($pdo, $uid);
 chat_json(200, tour_view($pdo, $uid));

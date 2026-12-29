@@ -894,6 +894,8 @@ class ChatClient {
       this.set({ tour: data });
       return data;
     },
+    // the profile of a virtual player in this career's world
+    async 'tour.vp'({ vp }) { return (await this.site('chat-career-tour.php?vp=' + encodeURIComponent(vp))).vp; },
     // challenge, cancel, interview: then the Career Tour is loaded again
     async 'tour.do'(body) {
       const r = await this.site('chat-career-tour.php', { method: 'POST', body });
