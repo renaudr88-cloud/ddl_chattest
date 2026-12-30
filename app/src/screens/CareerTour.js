@@ -390,20 +390,21 @@ function Home({ H, act, busy }) {
       <View style={[styles.wrap, { marginTop: 8 }]}>
         <Stat big={'+' + c.xp + '%'} small="XP per match" />
         <Stat big={'+' + c.sponsor + '%'} small="sponsor money" />
-        <Stat big={money(c.bills)} small="bills per week" />
-        <Stat big={money(c.sell)} small="if you sell" />
+        <Stat big={money(c.bills)} small={(c.type === 'rent' ? 'rent' : 'bills') + ' per week'} />
+        {c.type === 'buy' && <Stat big={money(c.sell)} small="if you sell" />}
       </View>
-      <Text style={[styles.small, { marginTop: 8 }]}>A better home: more XP for every Career Tour match and sponsors who pay more. But the bills come in every career week. When you move, your old home is sold for 80% of its price.</Text>
+      <Text style={[styles.small, { marginTop: 8 }]}>A better home: more XP for every Career Tour match and sponsors who pay more. Rent: pay every career week, nothing back when you leave. Buy: pay the price and lower bills, 80% back when you sell.</Text>
     </Card>
     {H.list.filter(h => !h.here).map(h => <View key={h.key} style={styles.spCard}>
       <Image source={{ uri: h.img }} style={{ width: '100%', aspectRatio: 200 / 120, borderRadius: 10 }} resizeMode="contain" />
-      <Text style={[styles.h3, { marginTop: 8 }]}>{h.name}</Text>
+      <Kicker text={h.type === 'buy' ? 'To buy' : h.type === 'rent' ? 'To rent' : 'Free'} color={C.orange} style={{ marginTop: 8 }} />
+      <Text style={styles.h3}>{h.name}</Text>
       <Text style={styles.small}>{h.line}</Text>
-      <Text style={[styles.p, { marginTop: 6 }]}>{h.price ? money(h.price) + ' to buy' : 'Free'} · {h.bills ? money(h.bills) + ' bills a week' : 'no bills'}</Text>
+      <Text style={[styles.p, { marginTop: 6 }]}>{h.type === 'buy' ? money(h.price) + ' to buy · ' + money(h.bills) + ' bills a week · 80% back when you sell' : h.type === 'rent' ? money(h.bills) + ' rent a week' : 'No rent, no bills'}</Text>
       <Text style={styles.p}>{h.xp ? '+' + h.xp + '% XP' : 'No extra XP'} · {h.sponsor ? '+' + h.sponsor + '% sponsor money' : 'no extra sponsor money'}</Text>
       <View style={[styles.wrap, { marginTop: 8 }]}>
-        <Btn kind="pri" title={h.cost > 0 ? 'Buy' : 'Move here'} disabled={!h.can} loading={busy === 'home' + h.key} onPress={() => act('home' + h.key, { action: 'home', home: h.key })} />
-        <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) : 'You need ' + money(h.cost)) : 'You get ' + money(-h.cost) + ' back'}</Text>
+        <Btn kind="pri" title={h.type === 'buy' ? 'Buy' : h.type === 'rent' ? 'Rent' : 'Move here'} disabled={!h.can} loading={busy === 'home' + h.key} onPress={() => act('home' + h.key, { action: 'home', home: h.key })} />
+        <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) + (h.type === 'rent' ? ' (first week)' : '') : 'You need ' + money(h.cost)) : h.cost < 0 ? 'You get ' + money(-h.cost) + ' back' : 'Free'}</Text>
       </View>
     </View>)}
   </>;

@@ -128,6 +128,13 @@ function tv_vp(?array $v, int $year = 0): ?array {
         'played' => (int)($v['played'] ?? 0), 'won' => (int)($v['won'] ?? 0), 'lost' => (int)($v['lost'] ?? 0), 'photo' => tv_photo((int)$v['id'])];
 }
 /* Full address of a profile photo in career-faces/, or null */
+/* A home's picture: the uploaded image as a full web address, otherwise the drawing as a data image */
+function tv_home_img(string $k): string {
+    $p = ddl_chome_photo($k);
+    if ($p === '') return 'data:image/svg+xml;base64,' . base64_encode(ddl_chome_svg($k));
+    $host = preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com'));
+    return 'https://' . ($host ?: 'ddl-online.com') . '/' . $p;
+}
 function tv_photo(int $id): ?string {
     $p = function_exists('ddl_cvp_photo') ? ddl_cvp_photo($id) : ''; if ($p === '') return null;
     return 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) . '/' . $p;
@@ -159,10 +166,10 @@ function tour_view(PDO $pdo, int $uid): array {
     $out['next'] = ['can' => $why === '', 'why' => $why];
     if (function_exists('ddl_chome_list')) {   // homes
         $HC = ddl_chome_info($pdo, $uid); $bal = function_exists('ddl_clife_balance') ? ddl_clife_balance($pdo, $uid) : 0; $hl = [];
-        foreach (ddl_chome_list() as $k => $H) { $cost = $H[2] - $HC['sell'];
-            $hl[] = ['key' => $k, 'name' => $H[0], 'line' => $H[1], 'price' => $H[2], 'bills' => $H[3], 'xp' => $H[4], 'sponsor' => $H[5], 'here' => $k === $HC['key'],
-                     'cost' => $cost, 'can' => $cost <= $bal, 'img' => 'data:image/svg+xml;base64,' . base64_encode(ddl_chome_svg($k))]; }
-        $out['home'] = ['current' => $HC + ['img' => 'data:image/svg+xml;base64,' . base64_encode(ddl_chome_svg($HC['key']))], 'list' => $hl];
+        foreach (ddl_chome_list() as $k => $H) { $cost = ddl_chome_cost($HC, $k);
+            $hl[] = ['key' => $k, 'name' => $H[0], 'line' => $H[1], 'type' => $H[6], 'price' => $H[2], 'bills' => $H[3], 'xp' => $H[4], 'sponsor' => $H[5], 'here' => $k === $HC['key'],
+                     'cost' => $cost, 'can' => $cost <= $bal, 'img' => tv_home_img($k)]; }
+        $out['home'] = ['current' => $HC + ['img' => tv_home_img($HC['key'])], 'list' => $hl];
     }
     if (function_exists('ddl_ctsp_list')) {   // sponsor ladder
         $TI = ddl_ctsp_tiers();
