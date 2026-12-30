@@ -143,6 +143,20 @@ function tv_ride_img(string $k): string {
     if ($p === '') return 'data:image/svg+xml;base64,' . base64_encode(ddl_ctrans_svg($k));
     return 'https://' . (preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) ?: 'ddl-online.com') . '/' . $p;
 }
+/* A tournament's bracket for the app: rounds with their matches */
+function tv_rounds(array $T, array $W, array $P): array {
+    $rounds = (int)$T['rounds']; $RD = [];
+    foreach ($T['matches'] as $m) {
+        $r = (int)$m['round']; $RD[$r] = $RD[$r] ?? ['name' => ddl_ctour_round_name($r, $rounds), 'firstTo' => (int)$m['first_to'], 'matches' => []];
+        $known = (int)$m['a'] >= 0 && (int)$m['b'] >= 0;
+        $RD[$r]['matches'][] = ['a' => $known ? tv_ent((int)$m['a'], $W, $P) : null, 'b' => $known ? tv_ent((int)$m['b'], $W, $P) : null,
+            'la' => $m['la'] !== null ? (int)$m['la'] : null, 'lb' => $m['lb'] !== null ? (int)$m['lb'] : null,
+            'winner' => $m['winner'] === null ? null : ((int)$m['winner'] === (int)$m['a'] ? 'a' : 'b'), 'wo' => (bool)$m['walkover'],
+            'mine' => (int)$m['a'] === 0 || (int)$m['b'] === 0];
+    }
+    ksort($RD);
+    return array_values($RD);
+}
 function tv_photo(int $id): ?string {
     $p = function_exists('ddl_cvp_photo') ? ddl_cvp_photo($id) : ''; if ($p === '') return null;
     return 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) . '/' . $p;
@@ -248,12 +262,13 @@ function tour_view(PDO $pdo, int $uid): array {
                     'fee' => $fee, 'travel' => $trv, 'sponsorTravel' => $cov > 0, 'win' => ddl_copen_prizes($o)[0], 'entered' => (bool)$t, 'afford' => $out['bank'] === null || $out['bank'] >= $fee + $trv,
                     'result' => $t ? ($t['status'] === 'open' ? 'Entered' : ($t['finish'] === 'W' ? '🏆 Won' : ($FN[$t['finish']] ?? 'Played'))) : ''];
             }, ddl_copen_list($pdo, $uid))),
-            'running' => array_map(function ($T) use ($W, $YEAR, $ST) {
-                $m = ddl_ctour_my_match($T); $opp = $m ? (int)((int)$m['a'] === 0 ? $m['b'] : $m['a']) : 0;
-                return ['name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => 'until you go to the next week',
+            'running' => array_map(function ($T) use ($W, $YEAR, $ST, $P, $FN) {
+                $m = $T['status'] === 'open' ? ddl_ctour_my_match($T) : null; $opp = $m ? (int)((int)$m['a'] === 0 ? $m['b'] : $m['a']) : 0;
+                return ['done' => $T['status'] === 'done', 'result' => $T['status'] === 'done' ? ($T['finish'] === 'W' ? '🏆 You won this Open!' : 'You finished: ' . ($FN[$T['finish']] ?? 'played')) . ((int)$T['prize'] ? ' · £' . number_format((int)$T['prize']) : '') : null,
+                    'rounds' => tv_rounds($T, $W, $P), 'name' => (string)$T['name'], 'flag' => tv_tflag((string)$T['name']), 'stage' => $ST[$T['stage']][0], 'color' => $ST[$T['stage']][5], 'size' => (int)$T['size'], 'left' => $T['status'] === 'done' ? 'finished' : 'until you go to the next week',
                     'my' => $m ? ['id' => (int)$m['id'], 'round' => ddl_ctour_round_name((int)$m['round'], (int)$T['rounds']), 'firstTo' => (int)$m['first_to'],
                         'level' => (int)((int)$m['a'] === 0 ? $m['b_lvl'] : $m['a_lvl']), 'opp' => tv_vp($W[$opp] ?? null, $YEAR)] : null];
-            }, ddl_copen_running($pdo, $uid))];
+            }, function_exists('ddl_copen_week') ? ddl_copen_week($pdo, $uid) : ddl_copen_running($pdo, $uid))];
     }
     // ---- the road, Tour Card, tickets, calendar, history
     $STG = ddl_ctour_stage($pdo, $uid);

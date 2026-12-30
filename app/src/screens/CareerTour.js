@@ -234,7 +234,8 @@ function Opens({ O, act, shot, busy }) {
             <Text style={styles.small}>{r.my.round} · bot level {r.my.level} · first to {r.my.firstTo}</Text></View>
         </View>
         <Btn kind="pri" title="📷 Upload the end screen" loading={busy === 'm' + r.my.id} onPress={() => shot('m' + r.my.id, { match: r.my.id })} />
-      </> : <Text style={styles.muted}>You are out of this Open. The rest of the bracket is played on.</Text>}
+      </> : r.done ? <Text style={[styles.p, { fontWeight: '800' }]}>{r.result}</Text> : <Text style={styles.muted}>You are out of this Open. The rest of the bracket is played on.</Text>}
+      {!!r.rounds?.length && <Bracket T={r} />}
     </View>)}
   </Card>;
 }
