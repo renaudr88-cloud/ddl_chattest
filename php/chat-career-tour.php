@@ -6,6 +6,7 @@
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
 // POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
 // POST {"action":"sponsor","id":12,"answer":"yes|no|end"} -> {ok, message}  (sign / decline an offer, end a small contract)
+// POST {"action":"ride","ride":"newcar"}               -> {ok, message}  (other transport)
 // POST {"action":"home","home":"apartment"}           -> {ok, message}  (move to another home)
 // POST {"action":"nextweek"}                           -> {ok, message}   (own pace: move on to the next career week)
 // POST {"action":"interview","iv":7,"answers":[0,2,1]}   -> {ok, message}   (0 humble, 1 confident, 2 fiery, 3 funny)
@@ -59,7 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in = json_decode(file_get_contents('php://input'), true) ?: [];
     $act = (string)($in['action'] ?? ''); $err = ''; $msg = '';
-    if ($act === 'home' && function_exists('ddl_chome_move')) {
+    if ($act === 'ride' && function_exists('ddl_ctrans_move')) {
+        $err = ddl_ctrans_move($pdo, $uid, (string)($in['ride'] ?? '')); $msg = 'Enjoy your new ride!';
+    } elseif ($act === 'home' && function_exists('ddl_chome_move')) {
         $err = ddl_chome_move($pdo, $uid, (string)($in['home'] ?? '')); $msg = 'Welcome to your new home!';
     } elseif ($act === 'sponsor' && function_exists('ddl_ctsp_answer')) {
         $ans = (string)($in['answer'] ?? ''); $sid = (int)($in['id'] ?? 0);
@@ -135,6 +138,11 @@ function tv_home_img(string $k): string {
     $host = preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com'));
     return 'https://' . ($host ?: 'ddl-online.com') . '/' . $p;
 }
+function tv_ride_img(string $k): string {
+    $p = ddl_ctrans_photo($k);
+    if ($p === '') return 'data:image/svg+xml;base64,' . base64_encode(ddl_ctrans_svg($k));
+    return 'https://' . (preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) ?: 'ddl-online.com') . '/' . $p;
+}
 function tv_photo(int $id): ?string {
     $p = function_exists('ddl_cvp_photo') ? ddl_cvp_photo($id) : ''; if ($p === '') return null;
     return 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) . '/' . $p;
@@ -170,6 +178,13 @@ function tour_view(PDO $pdo, int $uid): array {
             $hl[] = ['key' => $k, 'name' => $H[0], 'line' => $H[1], 'type' => $H[6], 'price' => $H[2], 'bills' => $H[3], 'xp' => $H[4], 'sponsor' => $H[5], 'here' => $k === $HC['key'],
                      'cost' => $cost, 'can' => $cost <= $bal, 'img' => tv_home_img($k)]; }
         $out['home'] = ['current' => $HC + ['img' => tv_home_img($HC['key'])], 'list' => $hl];
+    }
+    if (function_exists('ddl_ctrans_list')) {   // transport
+        $TC = ddl_ctrans_info($pdo, $uid); $bal = function_exists('ddl_clife_balance') ? ddl_clife_balance($pdo, $uid) : 0; $tl = [];
+        foreach (ddl_ctrans_list() as $k => $T) { $cost = ddl_ctrans_cost($TC, $k);
+            $tl[] = ['key' => $k, 'name' => $T[0], 'line' => $T[1], 'type' => $T[4], 'price' => $T[2], 'bills' => $T[3], 'back' => $T[5], 'trip' => $T[6], 'hotel' => $T[7], 'xp' => $T[8], 'sponsor' => $T[9],
+                     'here' => $k === $TC['key'], 'cost' => $cost, 'can' => $cost <= $bal, 'img' => tv_ride_img($k)]; }
+        $out['transport'] = ['current' => $TC + ['img' => tv_ride_img($TC['key'])], 'list' => $tl];
     }
     if (function_exists('ddl_ctsp_list')) {   // sponsor ladder
         $TI = ddl_ctsp_tiers();

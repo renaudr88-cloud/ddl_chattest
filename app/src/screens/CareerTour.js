@@ -53,7 +53,7 @@ export default function CareerTour() {
   const parts = [
     ['tour', 'Tournament', t.tour?.my ? 1 : 0],
     ['oom', 'Order of Merit'],
-    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ...(t.home ? [['home', 'Home']] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
+    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ...(t.home ? [['home', 'Home']] : []), ...(t.transport ? [['transport', 'Transport']] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
     ['play', 'Bot Challenges', t.bots.open.length],
     ['players', 'Players'],
     ['how', 'How it works'],
@@ -66,6 +66,7 @@ export default function CareerTour() {
     {part === 'bank' && <Bank t={t} />}
     {part === 'sponsors' && t.sponsors && <Sponsors S={t.sponsors} act={act} busy={busy} />}
     {part === 'home' && t.home && <Home H={t.home} act={act} busy={busy} />}
+    {part === 'transport' && t.transport && <Transport T={t.transport} act={act} busy={busy} />}
     {part === 'trophies' && <Trophies t={t} />}
     {part === 'hof' && <Hof t={t} />}
     {part === 'play' && <Bots t={t} act={act} shot={shot} busy={busy} />}
@@ -404,6 +405,40 @@ function Home({ H, act, busy }) {
       <Text style={styles.p}>{h.xp ? '+' + h.xp + '% XP' : 'No extra XP'} · {h.sponsor ? '+' + h.sponsor + '% sponsor money' : 'no extra sponsor money'}</Text>
       <View style={[styles.wrap, { marginTop: 8 }]}>
         <Btn kind="pri" title={h.type === 'buy' ? 'Buy' : h.type === 'rent' ? 'Rent' : 'Move here'} disabled={!h.can} loading={busy === 'home' + h.key} onPress={() => act('home' + h.key, { action: 'home', home: h.key })} />
+        <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) + (h.type === 'rent' ? ' (first week)' : '') : 'You need ' + money(h.cost)) : h.cost < 0 ? 'You get ' + money(-h.cost) + ' back' : 'Free'}</Text>
+      </View>
+    </View>)}
+  </>;
+}
+
+/* ------------------------------------------------------------------ Transport */
+const ZONES = ['home country', 'Europe', 'rest of the world'];
+const tripTxt = (p, hot) => { const o = p.map((v, i) => v ? '−' + v + '% ' + ZONES[i] : null).filter(Boolean); return (o.length ? 'Trips: ' + o.join(', ') : 'No cheaper trips') + (hot ? ' · hotels −' + hot + '%' : ''); };
+function Transport({ T, act, busy }) {
+  const c = T.current;
+  return <>
+    <Card title="Your transport">
+      <Image source={{ uri: c.img }} style={{ width: '100%', aspectRatio: 200 / 120, borderRadius: 12 }} resizeMode="contain" />
+      <Text style={[styles.h3, { marginTop: 10 }]}>{c.name}</Text>
+      <Text style={styles.small}>{c.line}</Text>
+      <View style={[styles.wrap, { marginTop: 8 }]}>
+        <Stat big={'+' + c.xp + '%'} small="XP per match" />
+        <Stat big={'+' + c.sponsor + '%'} small="sponsor money" />
+        <Stat big={money(c.bills)} small={(c.type === 'rent' ? 'lease' : 'upkeep') + ' per week'} />
+        {c.type === 'buy' && <Stat big={money(c.sell)} small="if you sell" />}
+      </View>
+      <Text style={styles.small}>{tripTxt(c.trip, c.hotel)}</Text>
+    </Card>
+    {T.list.filter(h => !h.here).map(h => <View key={h.key} style={styles.spCard}>
+      <Image source={{ uri: h.img }} style={{ width: '100%', aspectRatio: 200 / 120, borderRadius: 10 }} resizeMode="contain" />
+      <Kicker text={h.type === 'buy' ? 'To buy' : h.type === 'rent' ? 'To lease' : 'Free'} color={C.orange} style={{ marginTop: 8 }} />
+      <Text style={styles.h3}>{h.name}</Text>
+      <Text style={styles.small}>{h.line}</Text>
+      <Text style={[styles.p, { marginTop: 6 }]}>{h.type === 'buy' ? money(h.price) + ' to buy · ' + h.back + '% back when sold' + (h.bills ? ' · ' + money(h.bills) + ' a week' : '') : h.type === 'rent' ? money(h.bills) + ' a week' : 'Free'}</Text>
+      <Text style={styles.p}>{tripTxt(h.trip, h.hotel)}</Text>
+      <Text style={styles.p}>{h.xp ? '+' + h.xp + '% XP' : 'No extra XP'} · {h.sponsor ? '+' + h.sponsor + '% sponsor money' : 'no extra sponsor money'}</Text>
+      <View style={[styles.wrap, { marginTop: 8 }]}>
+        <Btn kind="pri" title={h.type === 'buy' ? 'Buy' : h.type === 'rent' ? 'Lease' : 'Switch'} disabled={!h.can} loading={busy === 'ride' + h.key} onPress={() => act('ride' + h.key, { action: 'ride', ride: h.key })} />
         <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) + (h.type === 'rent' ? ' (first week)' : '') : 'You need ' + money(h.cost)) : h.cost < 0 ? 'You get ' + money(-h.cost) + ' back' : 'Free'}</Text>
       </View>
     </View>)}
