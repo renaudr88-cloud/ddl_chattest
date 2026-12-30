@@ -455,7 +455,7 @@ function Equipment({ E, act, busy }) {
         <Stat big={'+' + E.xp + '%'} small="XP per match" />
         <Stat big={'+' + E.sponsor + '%'} small="sponsor money" />
       </View>
-      <Text style={styles.small}>Buy once, keep forever. Per category you use one item. Better gear: more XP for every Career Tour match; a showy case and pro gear impress your sponsors.</Text>
+      <Text style={styles.small}>Build your own set: buy once, keep forever, switch whenever you like. Barrels, flights, points and cases are for your collection and your profile: no effect on XP or results. Only better practice lights at home give a little extra XP.</Text>
     </Card>
     {E.cats.map(c => <Card key={c.key} title={c.name}>
       {c.items.map(it => <View key={it.key} style={[styles.spCard, { flexDirection: 'row', gap: 10, alignItems: 'center' }, it.use && { borderColor: C.ok }]}>
@@ -463,7 +463,7 @@ function Equipment({ E, act, busy }) {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.p, { fontWeight: '900' }]}>{it.name}</Text>
           <Text style={styles.small}>{it.line}</Text>
-          <Text style={styles.small}>{it.xp ? '+' + it.xp + '% XP' : 'No extra XP'}{it.sponsor ? ' · +' + it.sponsor + '% sponsor money' : ''}</Text>
+          {!!it.xp && <Text style={styles.small}>+{it.xp}% XP{it.sponsor ? ' · +' + it.sponsor + '% sponsor money' : ''}</Text>}
         </View>
         {it.use ? <Text style={[styles.small, { color: C.ok, fontWeight: '900' }]}>In use</Text>
           : <Btn small kind={it.own ? 'default' : 'pri'} title={it.own ? 'Use' : money(it.price)} disabled={!it.can} loading={busy === 'g' + it.key} onPress={() => act('g' + it.key, { action: 'gear', item: it.key })} />}
