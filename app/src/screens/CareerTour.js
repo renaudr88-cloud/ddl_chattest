@@ -53,7 +53,7 @@ export default function CareerTour() {
   const parts = [
     ['tour', 'Tournament', t.tour?.my ? 1 : 0],
     ['oom', 'Order of Merit'],
-    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
+    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ...(t.home ? [['home', 'Home']] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
     ['play', 'Bot Challenges', t.bots.open.length],
     ['players', 'Players'],
     ['how', 'How it works'],
@@ -65,6 +65,7 @@ export default function CareerTour() {
     {part === 'oom' && <Oom t={t} />}
     {part === 'bank' && <Bank t={t} />}
     {part === 'sponsors' && t.sponsors && <Sponsors S={t.sponsors} act={act} busy={busy} />}
+    {part === 'home' && t.home && <Home H={t.home} act={act} busy={busy} />}
     {part === 'trophies' && <Trophies t={t} />}
     {part === 'hof' && <Hof t={t} />}
     {part === 'play' && <Bots t={t} act={act} shot={shot} busy={busy} />}
@@ -375,6 +376,36 @@ function Sponsors({ S, act, busy }) {
     <Card title="Your contracts">
       {S.active.length ? S.active.map(c => <SponsorCard key={c.id} c={c} act={act} busy={busy} />) : <Text style={styles.muted}>No sponsor yet. Play your tournaments: the first offers come soon.</Text>}
     </Card>
+  </>;
+}
+
+/* ------------------------------------------------------------------ Home (where you live) */
+function Home({ H, act, busy }) {
+  const c = H.current;
+  return <>
+    <Card title="Your home">
+      <Image source={{ uri: c.img }} style={{ width: '100%', aspectRatio: 200 / 120, borderRadius: 12 }} resizeMode="contain" />
+      <Text style={[styles.h3, { marginTop: 10 }]}>{c.name}</Text>
+      <Text style={styles.small}>{c.line}</Text>
+      <View style={[styles.wrap, { marginTop: 8 }]}>
+        <Stat big={'+' + c.xp + '%'} small="XP per match" />
+        <Stat big={'+' + c.sponsor + '%'} small="sponsor money" />
+        <Stat big={money(c.bills)} small="bills per week" />
+        <Stat big={money(c.sell)} small="if you sell" />
+      </View>
+      <Text style={[styles.small, { marginTop: 8 }]}>A better home: more XP for every Career Tour match and sponsors who pay more. But the bills come in every career week. When you move, your old home is sold for 80% of its price.</Text>
+    </Card>
+    {H.list.filter(h => !h.here).map(h => <View key={h.key} style={styles.spCard}>
+      <Image source={{ uri: h.img }} style={{ width: '100%', aspectRatio: 200 / 120, borderRadius: 10 }} resizeMode="contain" />
+      <Text style={[styles.h3, { marginTop: 8 }]}>{h.name}</Text>
+      <Text style={styles.small}>{h.line}</Text>
+      <Text style={[styles.p, { marginTop: 6 }]}>{h.price ? money(h.price) + ' to buy' : 'Free'} · {h.bills ? money(h.bills) + ' bills a week' : 'no bills'}</Text>
+      <Text style={styles.p}>{h.xp ? '+' + h.xp + '% XP' : 'No extra XP'} · {h.sponsor ? '+' + h.sponsor + '% sponsor money' : 'no extra sponsor money'}</Text>
+      <View style={[styles.wrap, { marginTop: 8 }]}>
+        <Btn kind="pri" title={h.cost > 0 ? 'Buy' : 'Move here'} disabled={!h.can} loading={busy === 'home' + h.key} onPress={() => act('home' + h.key, { action: 'home', home: h.key })} />
+        <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) : 'You need ' + money(h.cost)) : 'You get ' + money(-h.cost) + ' back'}</Text>
+      </View>
+    </View>)}
   </>;
 }
 

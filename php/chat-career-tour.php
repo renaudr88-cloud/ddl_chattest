@@ -6,6 +6,7 @@
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
 // POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
 // POST {"action":"sponsor","id":12,"answer":"yes|no|end"} -> {ok, message}  (sign / decline an offer, end a small contract)
+// POST {"action":"home","home":"apartment"}           -> {ok, message}  (move to another home)
 // POST {"action":"nextweek"}                           -> {ok, message}   (own pace: move on to the next career week)
 // POST {"action":"interview","iv":7,"answers":[0,2,1]}   -> {ok, message}   (0 humble, 1 confident, 2 fiery, 3 funny)
 // POST multipart action=shot, match=ID or challenge=ID, screenshot=FILE -> {ok, message, ...}  (the Dartsmind end screen)
@@ -58,7 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in = json_decode(file_get_contents('php://input'), true) ?: [];
     $act = (string)($in['action'] ?? ''); $err = ''; $msg = '';
-    if ($act === 'sponsor' && function_exists('ddl_ctsp_answer')) {
+    if ($act === 'home' && function_exists('ddl_chome_move')) {
+        $err = ddl_chome_move($pdo, $uid, (string)($in['home'] ?? '')); $msg = 'Welcome to your new home!';
+    } elseif ($act === 'sponsor' && function_exists('ddl_ctsp_answer')) {
         $ans = (string)($in['answer'] ?? ''); $sid = (int)($in['id'] ?? 0);
         $err = $ans === 'end' ? ddl_ctsp_end($pdo, $uid, $sid) : ddl_ctsp_answer($pdo, $uid, $sid, $ans === 'yes');
         $msg = $ans === 'yes' ? 'Contract signed! Their name is on your shirt now.' : ($ans === 'end' ? 'Contract ended.' : 'Offer declined.');
@@ -154,6 +157,13 @@ function tour_view(PDO $pdo, int $uid): array {
     $out['record'] = [$won, $lost];
     $why = function_exists('ddl_ctour_next_block') ? ddl_ctour_next_block($pdo, $uid) : 'n/a';
     $out['next'] = ['can' => $why === '', 'why' => $why];
+    if (function_exists('ddl_chome_list')) {   // homes
+        $HC = ddl_chome_info($pdo, $uid); $bal = function_exists('ddl_clife_balance') ? ddl_clife_balance($pdo, $uid) : 0; $hl = [];
+        foreach (ddl_chome_list() as $k => $H) { $cost = $H[2] - $HC['sell'];
+            $hl[] = ['key' => $k, 'name' => $H[0], 'line' => $H[1], 'price' => $H[2], 'bills' => $H[3], 'xp' => $H[4], 'sponsor' => $H[5], 'here' => $k === $HC['key'],
+                     'cost' => $cost, 'can' => $cost <= $bal, 'img' => 'data:image/svg+xml;base64,' . base64_encode(ddl_chome_svg($k))]; }
+        $out['home'] = ['current' => $HC + ['img' => 'data:image/svg+xml;base64,' . base64_encode(ddl_chome_svg($HC['key']))], 'list' => $hl];
+    }
     if (function_exists('ddl_ctsp_list')) {   // sponsor ladder
         $TI = ddl_ctsp_tiers();
         $sp = function (array $c, bool $offer) use ($pdo, $TI) {
