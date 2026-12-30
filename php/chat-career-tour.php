@@ -6,6 +6,7 @@
 // POST {"action":"cancel","id":5}                        -> {ok, message}   (withdraw an open challenge)
 // POST {"action":"open","oid":3}                         -> {ok, message}   (enter one of this week's Open tournaments)
 // POST {"action":"sponsor","id":12,"answer":"yes|no|end"} -> {ok, message}  (sign / decline an offer, end a small contract)
+// POST {"action":"gear","item":"b3"}                    -> {ok, message}  (buy and/or use equipment)
 // POST {"action":"ride","ride":"newcar"}               -> {ok, message}  (other transport)
 // POST {"action":"home","home":"apartment"}           -> {ok, message}  (move to another home)
 // POST {"action":"nextweek"}                           -> {ok, message}   (own pace: move on to the next career week)
@@ -60,7 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in = json_decode(file_get_contents('php://input'), true) ?: [];
     $act = (string)($in['action'] ?? ''); $err = ''; $msg = '';
-    if ($act === 'ride' && function_exists('ddl_ctrans_move')) {
+    if ($act === 'gear' && function_exists('ddl_cgear_use')) {
+        $err = ddl_cgear_use($pdo, $uid, (string)($in['item'] ?? '')); $msg = 'New gear in use!';
+    } elseif ($act === 'ride' && function_exists('ddl_ctrans_move')) {
         $err = ddl_ctrans_move($pdo, $uid, (string)($in['ride'] ?? '')); $msg = 'Enjoy your new ride!';
     } elseif ($act === 'home' && function_exists('ddl_chome_move')) {
         $err = ddl_chome_move($pdo, $uid, (string)($in['home'] ?? '')); $msg = 'Welcome to your new home!';
@@ -192,6 +195,15 @@ function tour_view(PDO $pdo, int $uid): array {
             $hl[] = ['key' => $k, 'name' => $H[0], 'line' => $H[1], 'type' => $H[6], 'price' => $H[2], 'bills' => $H[3], 'xp' => $H[4], 'sponsor' => $H[5], 'here' => $k === $HC['key'],
                      'cost' => $cost, 'can' => $cost <= $bal, 'img' => tv_home_img($k)]; }
         $out['home'] = ['current' => $HC + ['img' => tv_home_img($HC['key'])], 'list' => $hl];
+    }
+    if (function_exists('ddl_cgear_list')) {   // equipment
+        $GS = ddl_cgear_state($pdo, $uid); [$gx, $gsp] = ddl_cgear_bonus($pdo, $uid); $bal = function_exists('ddl_clife_balance') ? ddl_clife_balance($pdo, $uid) : 0; $cats = [];
+        foreach (ddl_cgear_list() as $cat => $C) { $items = []; $i = 0;
+            foreach ($C[2] as $k => $it) { $own = !empty($GS['own'][$k]);
+                $items[] = ['key' => $k, 'name' => $it[0], 'line' => $it[1], 'price' => $it[2], 'xp' => $it[3], 'sponsor' => $it[4], 'own' => $own, 'use' => $GS['use'][$cat] === $k, 'can' => $own || $bal >= $it[2],
+                            'img' => ($p = ddl_cgear_photo($k)) !== '' ? 'https://' . (preg_replace('/[^a-z0-9.\-:]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'ddl-online.com')) ?: 'ddl-online.com') . '/' . $p : 'data:image/svg+xml;base64,' . base64_encode(ddl_cgear_svg($cat, $i))]; $i++; }
+            $cats[] = ['key' => $cat, 'name' => $C[0], 'line' => $C[1], 'items' => $items]; }
+        $out['equipment'] = ['xp' => $gx, 'sponsor' => $gsp, 'cats' => $cats];
     }
     if (function_exists('ddl_ctrans_list')) {   // transport
         $TC = ddl_ctrans_info($pdo, $uid); $bal = function_exists('ddl_clife_balance') ? ddl_clife_balance($pdo, $uid) : 0; $tl = [];

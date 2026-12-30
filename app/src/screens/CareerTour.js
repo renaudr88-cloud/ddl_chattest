@@ -53,7 +53,7 @@ export default function CareerTour() {
   const parts = [
     ['tour', 'Tournament', t.tour?.my ? 1 : 0],
     ['oom', 'Order of Merit'],
-    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ...(t.home ? [['home', 'Home']] : []), ...(t.transport ? [['transport', 'Transport']] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
+    ...(t.bankInfo ? [['bank', 'Bank'], ...(t.sponsors ? [['sponsors', 'Sponsors' + (t.sponsors.offers.length ? ' (' + t.sponsors.offers.length + ')' : '')]] : []), ...(t.home ? [['home', 'Home']] : []), ...(t.transport ? [['transport', 'Transport']] : []), ...(t.equipment ? [['equipment', 'Equipment']] : []), ['trophies', 'Trophies'], ['hof', 'Hall of Fame']] : []),
     ['play', 'Bot Challenges', t.bots.open.length],
     ['players', 'Players'],
     ['how', 'How it works'],
@@ -67,6 +67,7 @@ export default function CareerTour() {
     {part === 'sponsors' && t.sponsors && <Sponsors S={t.sponsors} act={act} busy={busy} />}
     {part === 'home' && t.home && <Home H={t.home} act={act} busy={busy} />}
     {part === 'transport' && t.transport && <Transport T={t.transport} act={act} busy={busy} />}
+    {part === 'equipment' && t.equipment && <Equipment E={t.equipment} act={act} busy={busy} />}
     {part === 'trophies' && <Trophies t={t} />}
     {part === 'hof' && <Hof t={t} />}
     {part === 'play' && <Bots t={t} act={act} shot={shot} busy={busy} />}
@@ -443,6 +444,31 @@ function Transport({ T, act, busy }) {
         <Text style={styles.small}>{h.cost > 0 ? (h.can ? 'You pay ' + money(h.cost) + (h.type === 'rent' ? ' (first week)' : '') : 'You need ' + money(h.cost)) : h.cost < 0 ? 'You get ' + money(-h.cost) + ' back' : 'Free'}</Text>
       </View>
     </View>)}
+  </>;
+}
+
+/* ------------------------------------------------------------------ Equipment */
+function Equipment({ E, act, busy }) {
+  return <>
+    <Card title="Your equipment">
+      <View style={styles.wrap}>
+        <Stat big={'+' + E.xp + '%'} small="XP per match" />
+        <Stat big={'+' + E.sponsor + '%'} small="sponsor money" />
+      </View>
+      <Text style={styles.small}>Buy once, keep forever. Per category you use one item. Better gear: more XP for every Career Tour match; a showy case and pro gear impress your sponsors.</Text>
+    </Card>
+    {E.cats.map(c => <Card key={c.key} title={c.name}>
+      {c.items.map(it => <View key={it.key} style={[styles.spCard, { flexDirection: 'row', gap: 10, alignItems: 'center' }, it.use && { borderColor: C.ok }]}>
+        <Image source={{ uri: it.img }} style={{ width: 84, height: 56, borderRadius: 8 }} resizeMode="cover" />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.p, { fontWeight: '900' }]}>{it.name}</Text>
+          <Text style={styles.small}>{it.line}</Text>
+          <Text style={styles.small}>{it.xp ? '+' + it.xp + '% XP' : 'No extra XP'}{it.sponsor ? ' · +' + it.sponsor + '% sponsor money' : ''}</Text>
+        </View>
+        {it.use ? <Text style={[styles.small, { color: C.ok, fontWeight: '900' }]}>In use</Text>
+          : <Btn small kind={it.own ? 'default' : 'pri'} title={it.own ? 'Use' : money(it.price)} disabled={!it.can} loading={busy === 'g' + it.key} onPress={() => act('g' + it.key, { action: 'gear', item: it.key })} />}
+      </View>)}
+    </Card>)}
   </>;
 }
 
